@@ -238,10 +238,10 @@
 
   let audioEnabled = false;
   let isSpeaking = false;
+  let currentSpeakingId = null;
   let queueItems = [];
   const MAX_HISTORY_ITEMS = 25;
 
-  // คืนค่าวันที่ปัจจุบันในรูปแบบ YYYY-MM-DD (เช่น "2026-11-23")
   function getTodayDateString() {
     const now = new Date();
     const year = now.getFullYear();
@@ -250,7 +250,6 @@
     return `${year}-${month}-${day}`;
   }
 
-  // เช็กว่า timestamp เป็นของวันนี้หรือไม่
   function isToday(timestamp) {
     if (!timestamp) return false;
     const d = new Date(timestamp);
@@ -258,14 +257,12 @@
     return dateStr === getTodayDateString();
   }
 
-  // โหลดประวัติที่เรียกผ่านไปแล้ว (และล้างอัตโนมัติถ้าเป็นของเมื่อวาน)
   let calledHistory = [];
   function loadTodayHistory() {
     const savedDate = localStorage.getItem('school_history_date');
     const today = getTodayDateString();
 
     if (savedDate !== today) {
-      // ขึ้นวันใหม่แล้ว -> ล้างประวัติของเมื่อวานทิ้งอัตโนมัติ
       localStorage.removeItem('school_called_history');
       localStorage.setItem('school_history_date', today);
       calledHistory = [];
@@ -275,7 +272,6 @@
     renderHistoryList();
   }
 
-  // ฟังก์ชันกวาดล้างข้อมูลเก่าข้ามวันใน Firebase อัตโนมัติ
   function cleanOldFirebaseQueue() {
     pickupRef.once('value', (snapshot) => {
       const data = snapshot.val();
@@ -283,7 +279,7 @@
 
       Object.keys(data).forEach(key => {
         if (!isToday(data[key].timestamp)) {
-          pickupRef.child(key).remove(); // ลบคิวที่ค้างมาจากวันก่อนหน้าทิ้งทันที
+          pickupRef.child(key).remove();
         }
       });
     });
@@ -292,7 +288,6 @@
   loadTodayHistory();
   cleanOldFirebaseQueue();
 
-  // ตั้งเวลาตรวจสอบทุกๆ 1 นาที เผื่อเปิดหน้าจอค้างไว้ข้ามคืน
   setInterval(() => {
     const savedDate = localStorage.getItem('school_history_date');
     if (savedDate !== getTodayDateString()) {
@@ -336,13 +331,12 @@
       Object.keys(data).forEach(key => {
         const item = data[key];
         if (!isToday(item.timestamp)) {
-          // หากเจอข้อมูลค้างจากวันเก่า ให้ลบทิ้งจาก Firebase ทันทีและไม่นำมาแสดง
           pickupRef.child(key).remove();
         } else {
           queueItems.push({ id: key, ...item });
         }
       });
-      queueItems.sort((a, b) => a.timestamp - b.timestamp);
+      queueItems.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
     }
     renderQueue();
     processNextInQueue();
@@ -352,7 +346,7 @@
     const queueListDiv = document.getElementById('queueList');
     const queueCountSpan = document.getElementById('queueCount');
     
-    const upcoming = isSpeaking ? queueItems.slice(1) : queueItems;
+    const upcoming = queueItems.filter(item => item.id !== currentSpeakingId);
     queueCountSpan.innerText = upcoming.length;
     queueListDiv.innerHTML = '';
 
@@ -428,7 +422,7 @@
       nickname: student.nickname,
       fullname: student.fullname,
       studentYear: student.studentYear,
-      timestamp: Date.now()
+      timestamp: firebase.database.ServerValue.TIMESTAMP
     });
   }
 
@@ -493,6 +487,7 @@
 
     isSpeaking = true;
     const current = queueItems[0];
+    currentSpeakingId = current.id;
     renderQueue();
 
     document.getElementById('currentNickname').innerText = current.nickname;
@@ -514,9 +509,11 @@
     addToCalledHistory(current);
     await pickupRef.child(current.id).remove();
 
+    currentSpeakingId = null;
     isSpeaking = false;
 
-    if (queueItems.length <= 1) {
+    const remaining = queueItems.filter(item => item.id !== current.id);
+    if (remaining.length === 0) {
       document.getElementById('currentNickname').innerText = '-';
       document.getElementById('currentFullname').innerText = 'Waiting for pickup requests...';
       yearEl.style.display = 'none';
