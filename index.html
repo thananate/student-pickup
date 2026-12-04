@@ -130,7 +130,7 @@
 
   // ตั้งค่าช่วงเวลารับคิว (รูปแบบ 24 ชั่วโมง HH:MM)
   const OPEN_TIME = "14:30";
-  const CLOSE_TIME = "17:30";
+  const CLOSE_TIME = "18:00";
 
   const COOLDOWN_TIME = 10 * 60 * 1000;
   const SCHOOL_LAT = 13.7221873;
@@ -139,17 +139,6 @@
 
   let ALL_RECORDS = [];
   let CUSTOM_PASSWORDS = {};
-  let sheetLoaded = false;
-
-  // ตัวจับเวลาหากโหลด Google Sheets เกิน 8 วินาทีให้แจ้งเตือน
-  const loadTimeout = setTimeout(() => {
-    if (!sheetLoaded) {
-      const loadingMsg = document.getElementById('loadingMsg');
-      loadingMsg.style.color = '#d93025';
-      loadingMsg.innerHTML = 'Connection timeout.<br><small>Please turn off VPN or check Google Sheet "Anyone with the link" permission.</small>';
-      document.getElementById('retryBtn').style.display = 'block';
-    }
-  }, 8000);
 
   function isWithinServiceHours() {
     const now = new Date();
@@ -181,25 +170,54 @@
     return String(phone || '').replace(/[^0-9]/g, '');
   }
 
+  // ซิงค์รหัสผ่านที่เปลี่ยนใหม่จาก Firebase แบบ Real-time
   customPassRef.on('value', (snapshot) => {
     CUSTOM_PASSWORDS = snapshot.val() || {};
   });
 
-  window.handleSheetData = function(json) {
-    sheetLoaded = true;
-    clearTimeout(loadTimeout);
+  // ฟังก์ชันแยกคอลัมน์ CSV อย่างถูกต้อง (รองรับกรณีชื่อมีเครื่องหมายลูกน้ำ)
+  function parseCSVLine(line) {
+    const result = [];
+    let current = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i];
+      if (char === '"') {
+        inQuotes = !inQuotes;
+      } else if (char === ',' && !inQuotes) {
+        result.push(current.trim());
+        current = '';
+      } else {
+        current += char;
+      }
+    }
+    result.push(current.trim());
+    return result;
+  }
+
+  // ดึงข้อมูลจาก Google Sheets ผ่าน CSV Export (เร็วและเสถียรกว่า JSONP)
+  async function loadStudentsDatabase() {
     const loadingBox = document.getElementById('loadingBox');
+    const loadingMsg = document.getElementById('loadingMsg');
+    const retryBtn = document.getElementById('retryBtn');
 
     try {
-      const rows = json.table.rows;
+      const csvUrl = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&_=${Date.now()}`;
+      const response = await fetch(csvUrl);
+      if (!response.ok) throw new Error('Network response was not ok');
+      
+      const csvText = await response.text();
+      const lines = csvText.split(/\r?\n/);
       ALL_RECORDS = [];
 
-      rows.forEach(row => {
-        if (row.c && row.c[0] && row.c[1] && row.c[2]) {
-          const name = String(row.c[0].v || '').trim();
-          const rawYear = String(row.c[1].v || '').trim();
-          const phone = normalizePhone(row.c[2].v);
-          const defaultPassword = (row.c[3] && row.c[3].v !== null) ? String(row.c[3].v).trim() : '';
+      lines.forEach((line, index) => {
+        if (!line.trim()) return;
+        const cols = parseCSVLine(line);
+        if (cols.length >= 3) {
+          const name = (cols[0] || '').trim();
+          const rawYear = (cols[1] || '').trim();
+          const phone = normalizePhone(cols[2]);
+          const defaultPassword = (cols[3] || '').trim();
 
           if (name && rawYear && phone && name.toLowerCase() !== 'student full name') {
             const yearNum = rawYear.replace(/[^0-9]/g, '');
@@ -209,33 +227,17 @@
         }
       });
 
-      customPassRef.once('value', (snap) => {
-        CUSTOM_PASSWORDS = snap.val() || {};
-        loadingBox.style.display = 'none';
-        checkSavedSession();
-      });
+      loadingBox.style.display = 'none';
+      checkSavedSession();
     } catch (error) {
-      const loadingMsg = document.getElementById('loadingMsg');
+      console.error('Load error:', error);
       loadingMsg.style.color = '#d93025';
-      loadingMsg.innerText = 'Error reading database.';
-      document.getElementById('retryBtn').style.display = 'block';
+      loadingMsg.innerHTML = 'Unable to load student list.<br><small>Please check your internet connection and try again.</small>';
+      retryBtn.style.display = 'block';
     }
-  };
-
-  function loadStudentsViaJSONP() {
-    const script = document.createElement('script');
-    script.src = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=responseHandler:handleSheetData&_=${Date.now()}`;
-    script.onerror = function() {
-      clearTimeout(loadTimeout);
-      const loadingMsg = document.getElementById('loadingMsg');
-      loadingMsg.style.color = '#d93025';
-      loadingMsg.innerHTML = 'Cannot connect to Google Sheets.<br><small>Please check your internet or disable VPN.</small>';
-      document.getElementById('retryBtn').style.display = 'block';
-    };
-    document.body.appendChild(script);
   }
 
-  loadStudentsViaJSONP();
+  loadStudentsDatabase();
 
   function getActivePassword(phone, defaultSheetPass) {
     if (CUSTOM_PASSWORDS[phone] && CUSTOM_PASSWORDS[phone].password) {
