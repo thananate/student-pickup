@@ -27,6 +27,8 @@
     .small-btn:hover { background-color: #e2e6ea; }
     .time-banner { background-color: #e8f0fe; color: #1a73e8; padding: 10px; border-radius: 8px; font-size: 13px; font-weight: 600; text-align: center; margin-bottom: 15px; }
     .time-banner.closed { background-color: #fce8e6; color: #d93025; }
+    .call-all-btn { background-color: #0284c7; margin-bottom: 15px; font-size: 15px; padding: 12px; }
+    .call-all-btn:hover { background-color: #0369a1; }
     .student-card { border: 1px solid #e0e0e0; border-radius: 10px; padding: 15px; margin-bottom: 12px; background: #fafafa; display: flex; justify-content: space-between; align-items: center; }
     .student-info { text-align: left; }
     .student-name { font-weight: 700; font-size: 16px; color: #222; }
@@ -62,18 +64,18 @@
       <p id="loginError" style="color: #d93025; font-size: 14px; text-align: center; margin-top: 10px;"></p>
     </div>
 
-    <!-- ส่วนที่ 2: หน้าจอ Reset Password -->
+    <!-- ส่วนที่ 2: หน้าจอ Reset Password (ยืนยันด้วย Student ID) -->
     <div id="resetSection" style="display: none;">
       <h3>Reset Password</h3>
-      <p style="font-size: 13px; color: #666; margin-bottom: 15px;">Verify your phone number and your child's Year group to set a new password.</p>
+      <p style="font-size: 13px; color: #666; margin-bottom: 15px;">Verify your registered phone number and any of your child's Student ID to set a new password for your number.</p>
       
       <div class="input-group">
         <label>Registered Phone Number:</label>
         <input type="tel" id="resetPhoneInput" placeholder="e.g. 0892055927">
       </div>
       <div class="input-group">
-        <label>Verify Child's Year (e.g. 13, 12, 11):</label>
-        <input type="text" id="resetYearInput" placeholder="Enter Year number (e.g. 13)">
+        <label>Child's Student ID:</label>
+        <input type="text" id="resetStudentIdInput" placeholder="Enter Student ID">
       </div>
       <div class="input-group">
         <label>New Password (at least 4 characters):</label>
@@ -101,6 +103,11 @@
 
       <div id="serviceHoursBanner" class="time-banner"></div>
       
+      <!-- ปุ่มเรียกพร้อมกันทุกคน (จะแสดงอัตโนมัติเมื่อบ้านนี้มีลูก 2 คนขึ้นไป) -->
+      <button type="button" id="callAllBtn" class="call-all-btn" style="display: none;" onclick="requestPickupAll()">
+        📢 Call All Children
+      </button>
+
       <p style="font-size: 14px; color: #666; margin-bottom: 12px;">Select your child to request pickup:</p>
       <div id="myChildrenList"></div>
       
@@ -128,10 +135,15 @@
 
   const SHEET_ID = "1LXna7EyJxCEjpFdfTFdw9uFuheXM_2_opPUX_QaigdY";
 
+  // ==========================================
   // ตั้งค่าช่วงเวลารับคิว (รูปแบบ 24 ชั่วโมง HH:MM)
+  // ==========================================
   const OPEN_TIME = "14:30";
   const CLOSE_TIME = "18:00";
 
+  // ==========================================
+  // ตั้งค่าพิกัดโรงเรียนและรัศมี (กิโลเมตร)
+  // ==========================================
   const COOLDOWN_TIME = 10 * 60 * 1000;
   const SCHOOL_LAT = 13.7221873;
   const SCHOOL_LNG = 100.5012773;
@@ -139,6 +151,7 @@
 
   let ALL_RECORDS = [];
   let CUSTOM_PASSWORDS = {};
+  let CURRENT_CHILDREN = [];
 
   function isWithinServiceHours() {
     const now = new Date();
@@ -170,12 +183,10 @@
     return String(phone || '').replace(/[^0-9]/g, '');
   }
 
-  // ซิงค์รหัสผ่านที่เปลี่ยนใหม่จาก Firebase แบบ Real-time
   customPassRef.on('value', (snapshot) => {
     CUSTOM_PASSWORDS = snapshot.val() || {};
   });
 
-  // ฟังก์ชันแยกคอลัมน์ CSV อย่างถูกต้อง (รองรับกรณีชื่อมีเครื่องหมายลูกน้ำ)
   function parseCSVLine(line) {
     const result = [];
     let current = '';
@@ -195,7 +206,6 @@
     return result;
   }
 
-  // ดึงข้อมูลจาก Google Sheets ผ่าน CSV Export (เร็วและเสถียรกว่า JSONP)
   async function loadStudentsDatabase() {
     const loadingBox = document.getElementById('loadingBox');
     const loadingMsg = document.getElementById('loadingMsg');
@@ -210,7 +220,7 @@
       const lines = csvText.split(/\r?\n/);
       ALL_RECORDS = [];
 
-      lines.forEach((line, index) => {
+      lines.forEach((line) => {
         if (!line.trim()) return;
         const cols = parseCSVLine(line);
         if (cols.length >= 3) {
@@ -218,17 +228,20 @@
           const rawYear = (cols[1] || '').trim();
           const phone = normalizePhone(cols[2]);
           const defaultPassword = (cols[3] || '').trim();
+          const studentId = (cols[4] || '').trim().toUpperCase();
 
           if (name && rawYear && phone && name.toLowerCase() !== 'student full name') {
-            const yearNum = rawYear.replace(/[^0-9]/g, '');
             const year = rawYear.toLowerCase().startsWith('year') ? rawYear : `Year ${rawYear}`;
-            ALL_RECORDS.push({ name, year, yearNum, phone, defaultPassword });
+            ALL_RECORDS.push({ name, year, phone, defaultPassword, studentId });
           }
         }
       });
 
-      loadingBox.style.display = 'none';
-      checkSavedSession();
+      customPassRef.once('value', (snap) => {
+        CUSTOM_PASSWORDS = snap.val() || {};
+        loadingBox.style.display = 'none';
+        checkSavedSession();
+      });
     } catch (error) {
       console.error('Load error:', error);
       loadingMsg.style.color = '#d93025';
@@ -322,12 +335,12 @@
 
   function handleResetPassword() {
     const phone = normalizePhone(document.getElementById('resetPhoneInput').value);
-    const verifyYear = document.getElementById('resetYearInput').value.replace(/[^0-9]/g, '');
+    const verifyStudentId = document.getElementById('resetStudentIdInput').value.trim().toUpperCase();
     const newPass = document.getElementById('newPasswordInput').value.trim();
     const confirmPass = document.getElementById('confirmPasswordInput').value.trim();
     const resetMsg = document.getElementById('resetMsg');
 
-    if (!phone || !verifyYear || !newPass || !confirmPass) {
+    if (!phone || !verifyStudentId || !newPass || !confirmPass) {
       resetMsg.style.color = '#d93025';
       resetMsg.innerText = 'Please fill in all fields.';
       return;
@@ -345,21 +358,22 @@
       return;
     }
 
-    const isVerified = ALL_RECORDS.some(r => r.phone === phone && r.yearNum === verifyYear);
+    const isVerified = ALL_RECORDS.some(r => r.phone === phone && r.studentId && r.studentId === verifyStudentId);
 
     if (!isVerified) {
       resetMsg.style.color = '#d93025';
-      resetMsg.innerText = 'Phone number or child\'s Year does not match our records.';
+      resetMsg.innerText = 'Phone number or Student ID does not match our records.';
       return;
     }
 
     customPassRef.child(phone).set({
       password: newPass,
-      updatedAt: Date.now()
+      updatedAt: firebase.database.ServerValue.TIMESTAMP
     }).then(() => {
       resetMsg.style.color = '#28a745';
-      resetMsg.innerText = 'Password updated successfully! Redirecting to login...';
+      resetMsg.innerText = 'Password updated for your phone number! Redirecting...';
       
+      document.getElementById('resetStudentIdInput').value = '';
       document.getElementById('newPasswordInput').value = '';
       document.getElementById('confirmPasswordInput').value = '';
       document.getElementById('phoneInput').value = phone;
@@ -386,6 +400,7 @@
   }
 
   function showDashboard(phone, children) {
+    CURRENT_CHILDREN = children;
     document.getElementById('loginSection').style.display = 'none';
     document.getElementById('resetSection').style.display = 'none';
     document.getElementById('dashboardSection').style.display = 'block';
@@ -393,6 +408,14 @@
 
     updateServiceHoursBanner();
     setInterval(updateServiceHoursBanner, 30000);
+
+    const callAllBtn = document.getElementById('callAllBtn');
+    if (children.length > 1) {
+      callAllBtn.style.display = 'block';
+      callAllBtn.innerText = `📢 Call All Children (${children.length})`;
+    } else {
+      callAllBtn.style.display = 'none';
+    }
 
     const listDiv = document.getElementById('myChildrenList');
     listDiv.innerHTML = '';
@@ -422,6 +445,14 @@
     return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
   }
 
+  function extractStudentNames(rawName) {
+    const nicknameMatch = rawName.match(/\(([^)]+)\)/);
+    const cleanFullname = rawName.replace(/\([^)]+\)\s*/g, '').replace(/\s+/g, ' ').trim();
+    const nickname = nicknameMatch ? nicknameMatch[1].trim() : cleanFullname.split(' ')[0];
+    return { nickname, cleanFullname };
+  }
+
+  // เรียกคิวลูก 1 คน
   function requestPickup(studentName, studentYear, btnId) {
     updateServiceHoursBanner();
 
@@ -462,15 +493,13 @@
           return;
         }
 
-        const nicknameMatch = studentName.match(/\(([^)]+)\)/);
-        const nickname = nicknameMatch ? nicknameMatch[1] : studentName.split(' ')[0];
-        const cleanFullname = studentName.replace(/\([^)]+\)\s*/g, '');
+        const { nickname, cleanFullname } = extractStudentNames(studentName);
 
         pickupRef.push({
           nickname: nickname,
           fullname: cleanFullname,
           studentYear: studentYear,
-          timestamp: now
+          timestamp: firebase.database.ServerValue.TIMESTAMP
         });
 
         localStorage.setItem(studentKey, now.toString());
@@ -479,6 +508,80 @@
       },
       () => {
         btn.disabled = false;
+        statusMsg.innerText = "";
+        alert("Unable to retrieve your location. Please allow location access.");
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
+
+  // เรียกคิวลูกทุกคนในบ้านพร้อมกัน
+  function requestPickupAll() {
+    updateServiceHoursBanner();
+
+    if (!isWithinServiceHours()) {
+      alert(`Pickup queue is currently closed.\nService hours: ${OPEN_TIME} - ${CLOSE_TIME}`);
+      return;
+    }
+
+    const now = Date.now();
+    const eligibleChildren = CURRENT_CHILDREN.filter((child) => {
+      const lastCalled = localStorage.getItem(`cooldown_${child.name.toLowerCase()}`);
+      return !lastCalled || (now - parseInt(lastCalled)) >= COOLDOWN_TIME;
+    });
+
+    if (eligibleChildren.length === 0) {
+      alert("All children in your list were recently requested. Please wait for the cooldown period.");
+      return;
+    }
+
+    if (!navigator.geolocation) {
+      alert("Geolocation is not supported by your browser.");
+      return;
+    }
+
+    const callAllBtn = document.getElementById('callAllBtn');
+    const statusMsg = document.getElementById('statusMsg');
+    callAllBtn.disabled = true;
+    statusMsg.style.color = "#1a73e8";
+    statusMsg.innerText = "Checking location...";
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const distance = getDistanceInKm(position.coords.latitude, position.coords.longitude, SCHOOL_LAT, SCHOOL_LNG);
+
+        if (distance > MAX_DISTANCE_KM) {
+          callAllBtn.disabled = false;
+          statusMsg.innerText = "";
+          alert(`You are too far from the school (${distance.toFixed(2)} km away). You must be within ${MAX_DISTANCE_KM * 1000} meters.`);
+          return;
+        }
+
+        const calledNames = [];
+        eligibleChildren.forEach((child) => {
+          const { nickname, cleanFullname } = extractStudentNames(child.name);
+
+          pickupRef.push({
+            nickname: nickname,
+            fullname: cleanFullname,
+            studentYear: child.year,
+            timestamp: firebase.database.ServerValue.TIMESTAMP
+          });
+
+          localStorage.setItem(`cooldown_${child.name.toLowerCase()}`, now.toString());
+          calledNames.push(nickname);
+        });
+
+        CURRENT_CHILDREN.forEach((_, i) => {
+          const b = document.getElementById(`btn_${i}`);
+          if (b) b.disabled = true;
+        });
+
+        statusMsg.style.color = "#28a745";
+        statusMsg.innerText = `Request sent for all (${calledNames.join(', ')})!`;
+      },
+      () => {
+        callAllBtn.disabled = false;
         statusMsg.innerText = "";
         alert("Unable to retrieve your location. Please allow location access.");
       },
