@@ -1,0 +1,2099 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teacher Duty - ระบบตรวจสอบจุดยืนเวรและแผนที่โรงเรียน</title>
+    <!-- Google Fonts: Prompt & Sarabun -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Sarabun', 'sans-serif'],
+                        heading: ['Prompt', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Sarabun', sans-serif;
+            background-color: #f1f5f9;
+        }
+        h1, h2, h3, .font-heading {
+            font-family: 'Prompt', sans-serif;
+        }
+
+        /* พื้นหลังตารางจุดแบบเดียวกับผังสถาปัตยกรรม */
+        .blueprint-grid {
+            background-color: #f8fafc;
+            background-image: radial-gradient(#cbd5e1 1.25px, transparent 1.25px);
+            background-size: 16px 16px;
+        }
+
+        /* แอนิเมชันวงกระเพื่อมรอบหมุดจุดยืนเวร */
+        @keyframes pulse-ring {
+            0% {
+                transform: translate(-50%, -50%) scale(0.75);
+                opacity: 0.9;
+            }
+            100% {
+                transform: translate(-50%, -50%) scale(2.4);
+                opacity: 0;
+            }
+        }
+        .pin-halo {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 34px;
+            height: 34px;
+            border-radius: 9999px;
+            animation: pulse-ring 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+            pointer-events: none;
+        }
+
+        /* แอนิเมชันลอยตัวของการ์ดข้อมูลบนแผนที่ */
+        @keyframes float-card {
+            0%, 100% {
+                transform: translateY(0px);
+            }
+            50% {
+                transform: translateY(-5px);
+            }
+        }
+        .floating-popover {
+            animation: float-card 3s ease-in-out infinite;
+            filter: drop-shadow(0 18px 28px rgba(15, 23, 42, 0.24));
+        }
+
+        /* เอฟเฟกต์เมื่อ Hover ห้องบนผัง SVG */
+        .map-zone {
+            transition: filter 0.15s ease, stroke-width 0.15s ease;
+        }
+        .map-zone:hover {
+            filter: brightness(1.06);
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 7px;
+            height: 7px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- แถบแจ้งเตือน Toast -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Header Bar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-[1680px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <!-- โลโก้และชื่อระบบ -->
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center shadow-md shadow-blue-600/20 shrink-0">
+                    <i data-lucide="map-pinned" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-tight">Teacher Duty</h1>
+                        <span class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            ผังอาคารเรียน BLDG 1 - 5 & M
+                        </span>
+                    </div>
+                    <p class="text-xs sm:text-sm text-slate-500">ระบบตรวจสอบจุดยืนเวรและแผนที่โรงเรียน</p>
+                </div>
+            </div>
+
+            <!-- ปุ่มเครื่องมือหลัก -->
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="openImportModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition active:scale-[0.98]">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                    <span>นำเข้า Google Sheet / CSV</span>
+                </button>
+
+                <button onclick="exportCSV()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-sm transition active:scale-[0.98]">
+                    <i data-lucide="download" class="w-4 h-4 text-slate-600"></i>
+                    <span class="hidden md:inline">ส่งออก CSV</span>
+                </button>
+
+                <label for="map-upload-input" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-sm transition active:scale-[0.98]">
+                    <i data-lucide="image-plus" class="w-4 h-4 text-blue-600"></i>
+                    <span class="hidden sm:inline">อัปโหลดรูปผังใหม่</span>
+                    <input id="map-upload-input" type="file" accept="image/png, image/jpeg, image/webp" class="hidden" onchange="handleMapUpload(event)">
+                </label>
+
+                <button id="btn-reset-svg-map" onclick="resetToVectorMap()" class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition">
+                    <i data-lucide="layout-grid" class="w-4 h-4"></i>
+                    <span>กลับสู่ผัง Vector</span>
+                </button>
+
+                <button id="btn-calibrate-toggle" onclick="toggleCalibrationMode()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 transition active:scale-[0.98]">
+                    <i data-lucide="crosshair" class="w-4 h-4 text-amber-600"></i>
+                    <span id="calibrate-btn-text">คลิกปักหมุดบนแผนที่</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- แถบค้นหาและตัวกรองอัจฉริยะ -->
+    <section class="bg-white border-b border-slate-200">
+        <div class="max-w-[1680px] mx-auto px-4 sm:px-6 py-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+            <!-- ด้านซ้าย: ค้นหา, เลือกเวรของฉัน, กรองอาคาร -->
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
+                <!-- กล่องค้นหา -->
+                <div class="relative flex-1 max-w-md">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                    <input
+                        id="search-input"
+                        type="text"
+                        placeholder="ค้นหาชื่อครู, อีเมล, หน้าที่ หรือชื่อห้อง/อาคาร..."
+                        class="w-full pl-10 pr-9 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+                        oninput="handleFilterChange()"
+                    >
+                    <button id="clear-search-btn" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+
+                <!-- เลือกเวรของฉัน (Dropdown ชื่อครู) -->
+                <div class="relative sm:w-64">
+                    <i data-lucide="user-check" class="w-4 h-4 text-indigo-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                    <select
+                        id="my-duty-select"
+                        onchange="handleMyDutySelect(this.value)"
+                        class="w-full pl-10 pr-8 py-2 bg-indigo-50/80 hover:bg-indigo-50 border border-indigo-200 text-indigo-950 font-medium rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer transition appearance-none"
+                    >
+                        <option value="">👤 ค้นหาเวรของฉัน (เลือกชื่อครู)</option>
+                    </select>
+                    <i data-lucide="chevron-down" class="w-4 h-4 text-indigo-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                </div>
+
+                <!-- กรองตามอาคาร -->
+                <div class="relative sm:w-52">
+                    <i data-lucide="building-2" class="w-4 h-4 text-slate-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                    <select
+                        id="building-filter-select"
+                        onchange="handleFilterChange()"
+                        class="w-full pl-10 pr-8 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-300 text-slate-700 font-medium rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition appearance-none"
+                    >
+                        <option value="all">🏢 ทุกอาคาร / ทุกโซน</option>
+                        <option value="BLDG M">🟩 BLDG M (อาคาร M)</option>
+                        <option value="BLDG 5">🟦 BLDG 5 (อาคาร 5)</option>
+                        <option value="BLDG 4">🟧 BLDG 4 (อาคาร 4)</option>
+                        <option value="BLDG 3">⬜ BLDG 3 (อาคาร 3)</option>
+                        <option value="BLDG 2">🩵 BLDG 2 (อาคาร 2)</option>
+                        <option value="BLDG 1">🌲 BLDG 1 & Car Park</option>
+                        <option value="ACTIVITY">🎪 ลานกิจกรรม / Track</option>
+                    </select>
+                    <i data-lucide="chevron-down" class="w-4 h-4 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                </div>
+            </div>
+
+            <!-- ด้านขวา: แท็บกรองช่วงเวลา -->
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-1 xl:pb-0" id="shift-filter-tabs">
+                <button data-shift="all" onclick="setShiftFilter('all')" class="shift-tab px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap transition bg-blue-600 text-white shadow-sm">
+                    ทั้งหมด
+                </button>
+                <button data-shift="morning" onclick="setShiftFilter('morning')" class="shift-tab px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap transition bg-slate-100 text-slate-700 hover:bg-slate-200">
+                    🌅 เวรเช้า (07:00-08:00)
+                </button>
+                <button data-shift="lunch" onclick="setShiftFilter('lunch')" class="shift-tab px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap transition bg-slate-100 text-slate-700 hover:bg-slate-200">
+                    ☀️ พักกลางวัน (11:30-13:00)
+                </button>
+                <button data-shift="afternoon" onclick="setShiftFilter('afternoon')" class="shift-tab px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap transition bg-slate-100 text-slate-700 hover:bg-slate-200">
+                    🌇 เวรเย็น (15:30-16:30)
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- แถบแจ้งเตือนเมื่อเปิดโหมดคลิกปักหมุดบนแผนที่ -->
+    <div id="calibration-banner" class="hidden bg-amber-500 text-white px-4 py-2.5 shadow-inner">
+        <div class="max-w-[1680px] mx-auto flex flex-wrap items-center justify-between gap-2 text-sm">
+            <div class="flex items-center gap-2">
+                <i data-lucide="mouse-pointer-click" class="w-5 h-5 shrink-0 animate-bounce"></i>
+                <span><strong>โหมดปักหมุดแผนที่ทำงานอยู่:</strong> คลิกที่ห้องหรือจุดใดก็ได้บนแผนที่ เพื่อเพิ่มจุดยืนเวรใหม่ หรือย้ายตำแหน่งจุดยืนเวรที่เลือกอยู่</span>
+            </div>
+            <button onclick="toggleCalibrationMode()" class="px-3.5 py-1 bg-white text-amber-800 font-semibold rounded-lg text-xs hover:bg-amber-50 transition shadow-sm">
+                เสร็จสิ้นการปักหมุด
+            </button>
+        </div>
+    </div>
+
+    <!-- พื้นที่ทำงานหลัก (ซ้าย: แผนที่ผังอาคาร / ขวา: รายชื่อครูและจุดยืนเวร) -->
+    <main class="flex-1 max-w-[1680px] w-full mx-auto px-4 sm:px-6 py-4 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- ส่วนแผนที่ Interactive School Map (8 คอลัมน์บนจอใหญ่) -->
+        <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+            <!-- แถบควบคุมแผนที่ -->
+            <div class="px-4 py-3 border-b border-slate-200 bg-slate-50/80 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <h2 class="font-heading font-semibold text-slate-800 text-sm sm:text-base">แผนผังอาคารเรียนและจุดยืนเวร</h2>
+                    <span id="active-pin-count" class="text-xs px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 font-semibold">0 จุด</span>
+                </div>
+
+                <!-- ปุ่มซูมและรีเซ็ต -->
+                <div class="flex items-center gap-1.5">
+                    <button onclick="zoomMap(-0.2)" title="ซูมออก" class="p-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 transition">
+                        <i data-lucide="zoom-out" class="w-4 h-4"></i>
+                    </button>
+                    <span id="zoom-level-label" class="text-xs font-semibold text-slate-700 w-12 text-center">100%</span>
+                    <button onclick="zoomMap(0.2)" title="ซูมเข้า" class="p-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 transition">
+                        <i data-lucide="zoom-in" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="resetMapView()" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-medium text-slate-700 transition ml-1">
+                        รีเซ็ตมุมมอง
+                    </button>
+                </div>
+            </div>
+
+            <!-- กรอบแสดงแผนที่ที่เลื่อนและซูมได้ -->
+            <div id="map-viewport" class="relative w-full overflow-auto blueprint-grid select-none" style="height: 76vh; min-height: 540px;">
+                <!-- ผืนผ้าใบแผนที่ (สัดส่วนตรงตามผังโรงเรียน 1000 x 1060) -->
+                <div id="map-canvas" onclick="handleMapClick(event)" class="relative w-full aspect-[1000/1060] min-w-[780px] origin-top-left transition-transform duration-200 ease-out">
+                    
+                    <!-- รูปภาพแผนที่ที่ผู้ใช้อัปโหลด (ซ่อนไว้เป็นค่าเริ่มต้น) -->
+                    <img id="custom-uploaded-map" src="" alt="แผนที่โรงเรียน" class="hidden w-full h-full object-contain pointer-events-none">
+
+                    <!-- ผังอาคารเรียน Interactive SVG ความละเอียดสูงตรงตามภาพต้นฉบับ -->
+                    <svg id="default-school-svg" viewBox="0 0 1000 1060" class="w-full h-full block" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <!-- ไล่เฉดสีตามภาพต้นฉบับ -->
+                            <linearGradient id="grad-stage" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stop-color="#38bdf8" />
+                                <stop offset="100%" stop-color="#fef08a" />
+                            </linearGradient>
+                            <linearGradient id="grad-playground" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stop-color="#fb923c" />
+                                <stop offset="100%" stop-color="#fde047" />
+                            </linearGradient>
+                            <linearGradient id="grad-opencourt" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stop-color="#f472b6" />
+                                <stop offset="100%" stop-color="#fde047" />
+                            </linearGradient>
+                            <linearGradient id="grad-assembly" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stop-color="#fbcfe8" />
+                                <stop offset="100%" stop-color="#fef9c3" />
+                            </linearGradient>
+                            <linearGradient id="grad-oldoffice" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="#6366f1" />
+                                <stop offset="100%" stop-color="#67e8f9" />
+                            </linearGradient>
+                            <linearGradient id="grad-carpark" x1="0%" y1="0%" x2="0%" y2="100%">
+                                <stop offset="0%" stop-color="#7e22ce" />
+                                <stop offset="100%" stop-color="#facc15" />
+                            </linearGradient>
+                            <linearGradient id="grad-stairs" x1="0%" y1="0%" x2="0%" y2="100%">
+                                <stop offset="0%" stop-color="#1e293b" />
+                                <stop offset="100%" stop-color="#f8fafc" />
+                            </linearGradient>
+
+                            <!-- สัญลักษณ์บันได (Stairs Icon) -->
+                            <g id="icon-stairs">
+                                <rect x="-10" y="-12" width="20" height="24" rx="2" fill="url(#grad-stairs)" stroke="#0f172a" stroke-width="1"/>
+                                <path d="M -6 8 L -6 3 L -2 3 L -2 -2 L 2 -2 L 2 -7 L 6 -7" fill="none" stroke="#334155" stroke-width="1.5"/>
+                            </g>
+                            <!-- สัญลักษณ์บันไดหนีไฟ (Fire Escape Icon) -->
+                            <g id="icon-fire-stairs">
+                                <rect x="-9" y="-11" width="18" height="22" rx="2" fill="#ffffff" stroke="#991b1b" stroke-width="1"/>
+                                <path d="M -5 7 L -5 2 L -1 2 L -1 -3 L 3 -3 L 3 -8 L 6 -8" fill="none" stroke="#dc2626" stroke-width="1.5"/>
+                            </g>
+                        </defs>
+
+                        <!-- ========================================================= -->
+                        <!-- 1. BLDG M (สีเขียว ด้านบนขวา) -->
+                        <!-- ========================================================= -->
+                        <g id="zone-bldg-m" font-family="Prompt, Sarabun, sans-serif">
+                            
+                            <!-- M BLDG FL4 (บนสุด) -->
+                            <g transform="translate(586, 18)">
+                                <!-- บันไดหนีไฟสีแดงซ้าย -->
+                                <rect x="0" y="0" width="24" height="104" fill="#ef4444" stroke="#0f172a" stroke-width="1.5"/>
+                                <use href="#icon-fire-stairs" x="12" y="52"/>
+                                <!-- โถงใหญ่สีเขียว -->
+                                <rect class="map-zone" x="24" y="0" width="272" height="104" fill="#84cc16" stroke="#0f172a" stroke-width="1.5"/>
+                                <!-- STAGE สีฟ้าไล่เหลือง -->
+                                <rect x="24" y="8" width="26" height="88" fill="url(#grad-stage)" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="37" y="42" text-anchor="middle" font-size="7" font-weight="700" fill="#0f172a">S</text>
+                                <text x="37" y="50" text-anchor="middle" font-size="7" font-weight="700" fill="#0f172a">T</text>
+                                <text x="37" y="58" text-anchor="middle" font-size="7" font-weight="700" fill="#0f172a">A</text>
+                                <text x="37" y="66" text-anchor="middle" font-size="7" font-weight="700" fill="#0f172a">G</text>
+                                <text x="37" y="74" text-anchor="middle" font-size="7" font-weight="700" fill="#0f172a">E</text>
+                                <!-- บันไดขวาบน -->
+                                <use href="#icon-stairs" x="268" y="18"/>
+                                <use href="#icon-stairs" x="286" y="28"/>
+                                <!-- ห้องน้ำขวาล่าง -->
+                                <rect x="260" y="76" width="18" height="28" fill="#bef264" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="269" y="88" text-anchor="middle" font-size="6.5" fill="#0f172a">ป.ล.</text>
+                                <text x="269" y="96" text-anchor="middle" font-size="6.5" fill="#0f172a">หญิง</text>
+                                <rect x="278" y="76" width="18" height="28" fill="#bef264" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="287" y="88" text-anchor="middle" font-size="6.5" fill="#0f172a">ป.ล.</text>
+                                <text x="287" y="96" text-anchor="middle" font-size="6.5" fill="#0f172a">ชาย</text>
+                                <!-- ป้ายชื่อชั้น -->
+                                <text x="304" y="56" font-size="13" font-weight="600" fill="#1e293b">M BLDG FL4</text>
+                            </g>
+
+                            <!-- M BLDG FL3 -->
+                            <g transform="translate(586, 132)">
+                                <!-- บันไดหนีไฟแดงซ้าย -->
+                                <rect x="0" y="0" width="24" height="104" fill="#ef4444" stroke="#0f172a" stroke-width="1.5"/>
+                                <use href="#icon-fire-stairs" x="12" y="52"/>
+                                <!-- แถวบน: M306, M307, M308, M309 -->
+                                <rect class="map-zone" x="24" y="0" width="66" height="46" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="57" y="26" text-anchor="middle" font-size="8.5" font-weight="600" fill="#0f172a">M306</text>
+                                <rect class="map-zone" x="90" y="0" width="60" height="46" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="120" y="26" text-anchor="middle" font-size="8.5" font-weight="600" fill="#0f172a">M307</text>
+                                <rect class="map-zone" x="150" y="0" width="32" height="46" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="166" y="26" text-anchor="middle" font-size="8" font-weight="600" fill="#0f172a">M308</text>
+                                <rect class="map-zone" x="182" y="0" width="76" height="46" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="220" y="26" text-anchor="middle" font-size="8.5" font-weight="600" fill="#0f172a">M309</text>
+                                <!-- บันไดขวาบน -->
+                                <rect x="258" y="0" width="38" height="46" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.3"/>
+                                <use href="#icon-stairs" x="268" y="23"/>
+                                <use href="#icon-stairs" x="286" y="23"/>
+                                <!-- Walk Way BLDG M. FL3 -->
+                                <rect x="24" y="46" width="272" height="16" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="160" y="57" text-anchor="middle" font-size="8.5" font-weight="600" fill="#1e293b">Walk Way BLDG M. FL3</text>
+                                <!-- แถวล่าง: M303, M304, M305, M302, Staff Room3, ห้องน้ำ -->
+                                <rect class="map-zone" x="24" y="62" width="64" height="42" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="56" y="86" text-anchor="middle" font-size="8.5" font-weight="600" fill="#0f172a">M303</text>
+                                <rect class="map-zone" x="88" y="62" width="58" height="42" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="117" y="86" text-anchor="middle" font-size="8.5" font-weight="600" fill="#0f172a">M304</text>
+                                <rect class="map-zone" x="146" y="62" width="54" height="42" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="173" y="86" text-anchor="middle" font-size="8.5" font-weight="600" fill="#0f172a">M305</text>
+                                <rect class="map-zone" x="200" y="62" width="28" height="42" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="214" y="86" text-anchor="middle" font-size="7.5" font-weight="600" fill="#0f172a">M302</text>
+                                <rect class="map-zone" x="228" y="62" width="32" height="42" fill="#bef264" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="244" y="81" text-anchor="middle" font-size="7" font-weight="600" fill="#0f172a">Staff</text>
+                                <text x="244" y="90" text-anchor="middle" font-size="7" font-weight="600" fill="#0f172a">Room3</text>
+                                <!-- ห้องน้ำ -->
+                                <rect x="260" y="74" width="18" height="30" fill="#bef264" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="269" y="87" text-anchor="middle" font-size="6.5" fill="#0f172a">ป.ล.</text>
+                                <text x="269" y="95" text-anchor="middle" font-size="6.5" fill="#0f172a">หญิง</text>
+                                <rect x="278" y="74" width="18" height="30" fill="#bef264" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="287" y="87" text-anchor="middle" font-size="6.5" fill="#0f172a">ป.ล.</text>
+                                <text x="287" y="95" text-anchor="middle" font-size="6.5" fill="#0f172a">ชาย</text>
+                                <!-- ป้ายชื่อชั้น -->
+                                <text x="304" y="56" font-size="13" font-weight="600" fill="#1e293b">M BLDG FL3</text>
+                            </g>
+
+                            <!-- M BLDG FL2 -->
+                            <g transform="translate(586, 246)">
+                                <!-- บันไดหนีไฟแดงซ้าย -->
+                                <rect x="0" y="0" width="24" height="104" fill="#ef4444" stroke="#0f172a" stroke-width="1.5"/>
+                                <use href="#icon-fire-stairs" x="12" y="52"/>
+                                <!-- แถวบน: M206, M207, M208, M209 -->
+                                <rect class="map-zone" x="24" y="0" width="66" height="46" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="57" y="26" text-anchor="middle" font-size="8.5" font-weight="600" fill="#0f172a">M206</text>
+                                <rect class="map-zone" x="90" y="0" width="54" height="46" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="117" y="26" text-anchor="middle" font-size="8.5" font-weight="600" fill="#0f172a">M207</text>
+                                <rect class="map-zone" x="144" y="0" width="60" height="46" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="174" y="26" text-anchor="middle" font-size="8.5" font-weight="600" fill="#0f172a">M208</text>
+                                <rect class="map-zone" x="204" y="0" width="54" height="46" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="231" y="26" text-anchor="middle" font-size="8.5" font-weight="600" fill="#0f172a">M209</text>
+                                <!-- บันไดขวาบน -->
+                                <rect x="258" y="0" width="38" height="46" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.3"/>
+                                <use href="#icon-stairs" x="268" y="23"/>
+                                <use href="#icon-stairs" x="286" y="23"/>
+                                <!-- Walk Way BLDG M. FL2 -->
+                                <rect x="24" y="46" width="272" height="16" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="160" y="57" text-anchor="middle" font-size="8.5" font-weight="600" fill="#1e293b">Walk Way BLDG M. FL2</text>
+                                <!-- แถวล่าง: M203, M204, M205, M202, Staff Room2, ห้องน้ำ -->
+                                <rect class="map-zone" x="24" y="62" width="64" height="42" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="56" y="86" text-anchor="middle" font-size="8.5" font-weight="600" fill="#0f172a">M203</text>
+                                <rect class="map-zone" x="88" y="62" width="58" height="42" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="117" y="86" text-anchor="middle" font-size="8.5" font-weight="600" fill="#0f172a">M204</text>
+                                <rect class="map-zone" x="146" y="62" width="54" height="42" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="173" y="86" text-anchor="middle" font-size="8.5" font-weight="600" fill="#0f172a">M205</text>
+                                <rect class="map-zone" x="200" y="62" width="28" height="42" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="214" y="86" text-anchor="middle" font-size="7.5" font-weight="600" fill="#0f172a">M202</text>
+                                <rect class="map-zone" x="228" y="62" width="32" height="42" fill="#bef264" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="244" y="81" text-anchor="middle" font-size="7" font-weight="600" fill="#0f172a">Staff</text>
+                                <text x="244" y="90" text-anchor="middle" font-size="7" font-weight="600" fill="#0f172a">Room2</text>
+                                <!-- ห้องน้ำ -->
+                                <rect x="260" y="74" width="18" height="30" fill="#bef264" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="269" y="87" text-anchor="middle" font-size="6.5" fill="#0f172a">ป.ล.</text>
+                                <text x="269" y="95" text-anchor="middle" font-size="6.5" fill="#0f172a">หญิง</text>
+                                <rect x="278" y="74" width="18" height="30" fill="#bef264" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="287" y="87" text-anchor="middle" font-size="6.5" fill="#0f172a">ป.ล.</text>
+                                <text x="287" y="95" text-anchor="middle" font-size="6.5" fill="#0f172a">ชาย</text>
+                                <!-- ป้ายชื่อชั้น -->
+                                <text x="304" y="56" font-size="13" font-weight="600" fill="#1e293b">M BLDG FL2</text>
+                            </g>
+
+                            <!-- M BLDG FL1 -->
+                            <g transform="translate(586, 360)">
+                                <!-- บันไดหนีไฟแดงซ้าย -->
+                                <rect x="0" y="0" width="24" height="94" fill="#ef4444" stroke="#0f172a" stroke-width="1.5"/>
+                                <use href="#icon-fire-stairs" x="12" y="47"/>
+                                <!-- Library -->
+                                <rect class="map-zone" x="24" y="0" width="94" height="94" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="71" y="50" text-anchor="middle" font-size="9" font-weight="600" fill="#0f172a">Library</text>
+                                <!-- Store Room -->
+                                <rect class="map-zone" x="118" y="0" width="46" height="94" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="141" y="46" text-anchor="middle" font-size="8" font-weight="600" fill="#0f172a">Store</text>
+                                <text x="141" y="56" text-anchor="middle" font-size="8" font-weight="600" fill="#0f172a">Room</text>
+                                <!-- Office -->
+                                <rect class="map-zone" x="164" y="0" width="98" height="94" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="213" y="50" text-anchor="middle" font-size="9" font-weight="600" fill="#0f172a">Office</text>
+                                <!-- บันไดขวา -->
+                                <rect x="262" y="0" width="34" height="94" fill="#84cc16" stroke="#0f172a" stroke-width="1.3"/>
+                                <use href="#icon-stairs" x="270" y="20"/>
+                                <use href="#icon-stairs" x="287" y="20"/>
+                                <!-- ทางเดินตึก M ด้านล่าง -->
+                                <rect x="0" y="94" width="296" height="16" fill="#a3e635" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="148" y="105" text-anchor="middle" font-size="8.5" font-weight="600" fill="#0f172a">ทางเดินตึก M</text>
+                                <!-- ป้ายชื่อชั้น -->
+                                <text x="304" y="52" font-size="13" font-weight="600" fill="#1e293b">M BLDG FL1</text>
+                            </g>
+                        </g>
+
+                        <!-- ========================================================= -->
+                        <!-- 2. BLDG 5 (สีฟ้า ด้านบนซ้าย) -->
+                        <!-- ========================================================= -->
+                        <g id="zone-bldg-5" font-family="Prompt, Sarabun, sans-serif">
+                            <!-- BLDG 5 FL2 -->
+                            <g transform="translate(195, 228)">
+                                <text x="-8" y="34" text-anchor="end" font-size="13" font-weight="600" fill="#1e293b">BLDG 5 FL2</text>
+                                <!-- บันไดหนีไฟแดงซ้าย -->
+                                <rect x="0" y="0" width="14" height="50" fill="#ef4444" stroke="#0f172a" stroke-width="1.2"/>
+                                <use href="#icon-fire-stairs" x="7" y="32" transform="scale(0.75)"/>
+                                <!-- ห้องเรียน 4 ห้องคั่นด้วยโถงบันไดตรงกลาง -->
+                                <rect class="map-zone" x="14" y="0" width="54" height="50" fill="#06b6d4" stroke="#0f172a" stroke-width="1.2"/>
+                                <rect class="map-zone" x="68" y="0" width="52" height="50" fill="#06b6d4" stroke="#0f172a" stroke-width="1.2"/>
+                                <!-- โถงบันไดกลาง -->
+                                <rect x="120" y="0" width="16" height="50" fill="#334155" stroke="#0f172a" stroke-width="1.2"/>
+                                <use href="#icon-stairs" x="128" y="34" transform="scale(0.8)"/>
+                                <rect class="map-zone" x="136" y="0" width="54" height="50" fill="#06b6d4" stroke="#0f172a" stroke-width="1.2"/>
+                                <rect class="map-zone" x="190" y="0" width="36" height="50" fill="#06b6d4" stroke="#0f172a" stroke-width="1.2"/>
+                                <!-- บันไดหนีไฟแดงขวา -->
+                                <rect x="226" y="0" width="10" height="50" fill="#ef4444" stroke="#0f172a" stroke-width="1.2"/>
+                                <!-- แถบระเบียงทางเดินตึก 5 ชั้น 2 -->
+                                <rect x="14" y="50" width="222" height="12" fill="#22d3ee" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="125" y="59" text-anchor="middle" font-size="7" font-weight="600" fill="#0f172a">ระเบียงทางเดินตึก 5 ชั้น 2</text>
+                            </g>
+
+                            <!-- BLDG 5 FL1 -->
+                            <g transform="translate(212, 304)">
+                                <text x="-16" y="26" text-anchor="end" font-size="13" font-weight="600" fill="#1e293b">BLDG 5 FL1</text>
+                                <!-- ห้องครัว (สีแดงซ้าย) -->
+                                <rect class="map-zone" x="0" y="0" width="32" height="38" fill="#ef4444" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="16" y="22" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0f172a">ครัว</text>
+                                <!-- โถงอาคาร -->
+                                <rect class="map-zone" x="32" y="0" width="76" height="38" fill="#06b6d4" stroke="#0f172a" stroke-width="1.2"/>
+                                <!-- บันไดกลาง -->
+                                <rect x="108" y="0" width="12" height="38" fill="#334155" stroke="#0f172a" stroke-width="1.2"/>
+                                <use href="#icon-stairs" x="114" y="25" transform="scale(0.65)"/>
+                                <!-- โถงขวา -->
+                                <rect class="map-zone" x="120" y="0" width="76" height="38" fill="#06b6d4" stroke="#0f172a" stroke-width="1.2"/>
+                                <!-- ห้องน้ำม่วง -->
+                                <rect x="196" y="0" width="14" height="14" fill="#6d28d9" stroke="#0f172a" stroke-width="1"/>
+                                <text x="203" y="9" text-anchor="middle" font-size="5" fill="#fff">ห้องน้ำ</text>
+                                <rect x="196" y="14" width="14" height="14" fill="#6d28d9" stroke="#0f172a" stroke-width="1"/>
+                                <text x="203" y="23" text-anchor="middle" font-size="5" fill="#fff">ห้องน้ำ</text>
+                                <!-- บันไดหนีไฟแดงขวา -->
+                                <rect x="210" y="0" width="10" height="38" fill="#ef4444" stroke="#0f172a" stroke-width="1.2"/>
+                                <!-- แถบระเบียงทางเดินตึก 5 ชั้น 1 -->
+                                <rect x="0" y="38" width="220" height="12" fill="#22d3ee" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="110" y="47" text-anchor="middle" font-size="7" font-weight="600" fill="#0f172a">ระเบียงทางเดินตึก 5 ชั้น 1</text>
+                            </g>
+                        </g>
+
+                        <!-- ========================================================= -->
+                        <!-- 3. โซนลานกิจกรรมและ BLDG 4 (ตรงกลาง) -->
+                        <!-- ========================================================= -->
+                        <g id="zone-bldg-4-activity" font-family="Prompt, Sarabun, sans-serif">
+                            <!-- BLDG 4 FL2 (สีส้ม) -->
+                            <g transform="translate(142, 360)">
+                                <text x="-12" y="60" text-anchor="end" font-size="13" font-weight="600" fill="#1e293b">BLDG 4 FL2</text>
+                                <!-- Ict lab1 บน -->
+                                <rect class="map-zone" x="0" y="0" width="52" height="52" fill="#fb923c" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="26" y="29" text-anchor="middle" font-size="8.5" font-weight="600" fill="#0f172a">Ict lab1</text>
+                                <!-- Ict lab1 ล่าง -->
+                                <rect class="map-zone" x="0" y="52" width="52" height="46" fill="#fb923c" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="26" y="78" text-anchor="middle" font-size="8.5" font-weight="600" fill="#0f172a">Ict lab1</text>
+                                <!-- ทางเดิน BLDG 4 FL 2 (แนวตั้ง) -->
+                                <rect x="52" y="0" width="12" height="98" fill="#fed7aa" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="58" y="49" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a" transform="rotate(90, 58, 49)">ทางเดิน BLDG 4 FL 2</text>
+                                <use href="#icon-stairs" x="58" y="88" transform="scale(0.65)"/>
+
+                                <!-- โซนห้องน้ำสีม่วง -->
+                                <rect class="map-zone" x="70" y="0" width="54" height="52" fill="#4f46e5" stroke="#0f172a" stroke-width="1.3"/>
+                                <rect class="map-zone" x="70" y="52" width="54" height="46" fill="#4f46e5" stroke="#0f172a" stroke-width="1.3"/>
+                                <!-- ทางเดินขวาของโซนห้องน้ำ -->
+                                <rect x="124" y="0" width="10" height="98" fill="#fed7aa" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="129" y="49" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a" transform="rotate(90, 129, 49)">ทางเดิน BLDG 4 FL 2</text>
+                                <use href="#icon-stairs" x="126" y="88" transform="scale(0.65)"/>
+
+                                <!-- บันไดหนีไฟแดงแนวนอนด้านล่าง -->
+                                <rect x="54" y="102" width="66" height="12" fill="#ef4444" stroke="#0f172a" stroke-width="1.2"/>
+                            </g>
+
+                            <!-- ลานกิจกรรม 3 ช่องติดกัน: Play Ground, Open Court, Assembly Area -->
+                            <g transform="translate(282, 360)">
+                                <!-- Play Ground -->
+                                <rect class="map-zone" x="0" y="0" width="66" height="104" fill="url(#grad-playground)" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="33" y="55" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0f172a">Play Ground</text>
+                                <!-- Open Court -->
+                                <rect class="map-zone" x="66" y="0" width="88" height="104" fill="url(#grad-opencourt)" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="110" y="55" text-anchor="middle" font-size="9" font-weight="700" fill="#0f172a">Open Court</text>
+                                <!-- Assembly Area -->
+                                <rect class="map-zone" x="154" y="0" width="146" height="104" fill="url(#grad-assembly)" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="227" y="55" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0f172a">Assembly Area</text>
+                            </g>
+
+                            <!-- TUCK SHOP (ป้ายสีชมพูใต้ Play Ground) -->
+                            <g transform="translate(254, 472)">
+                                <rect class="map-zone" x="0" y="0" width="52" height="18" rx="3" fill="#f472b6" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="26" y="12" text-anchor="middle" font-size="7.5" font-weight="700" fill="#0f172a">TUCK SHOP</text>
+                            </g>
+
+                            <!-- Running Track (แถบสีเขียวแนวนอนยาวใต้ลานกิจกรรม) -->
+                            <g transform="translate(310, 470)">
+                                <rect class="map-zone" x="0" y="0" width="272" height="18" fill="#16a34a" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="136" y="12.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0f172a">Running Track</text>
+                            </g>
+                        </g>
+
+                        <!-- ========================================================= -->
+                        <!-- 4. BLDG 3 (สีเทา ด้านล่างซ้าย) -->
+                        <!-- ========================================================= -->
+                        <g id="zone-bldg-3" font-family="Prompt, Sarabun, sans-serif">
+                            <!-- BLDG 3 FL1 -->
+                            <g transform="translate(142, 494)">
+                                <text x="-12" y="38" text-anchor="end" font-size="13" font-weight="600" fill="#1e293b">BLDG 3 FL1</text>
+                                <!-- ระเบียงทางเดินตึก 3 ชั้น 1 -->
+                                <rect x="0" y="0" width="230" height="10" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.1"/>
+                                <text x="115" y="7.5" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a">ระเบียงทางเดินตึก 3 ชั้น 1</text>
+                                <!-- ห้อง Clinic, 2B, 2A, 1B, 1A -->
+                                <rect class="map-zone" x="0" y="10" width="46" height="46" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="23" y="36" text-anchor="middle" font-size="7.5" font-weight="600" fill="#0f172a">Clinic</text>
+                                <rect class="map-zone" x="46" y="10" width="46" height="46" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="69" y="36" text-anchor="middle" font-size="8" font-weight="600" fill="#0f172a">2B</text>
+                                <rect class="map-zone" x="92" y="10" width="46" height="46" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="115" y="36" text-anchor="middle" font-size="8" font-weight="600" fill="#0f172a">2A</text>
+                                <rect class="map-zone" x="138" y="10" width="46" height="46" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="161" y="36" text-anchor="middle" font-size="8" font-weight="600" fill="#0f172a">1B</text>
+                                <rect class="map-zone" x="184" y="10" width="46" height="46" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="207" y="36" text-anchor="middle" font-size="8" font-weight="600" fill="#0f172a">1A</text>
+                            </g>
+
+                            <!-- BLDG 3 FL2 -->
+                            <g transform="translate(142, 566)">
+                                <text x="-12" y="38" text-anchor="end" font-size="13" font-weight="600" fill="#1e293b">BLDG 3 FL2</text>
+                                <!-- ระเบียงทางเดินตึก 3 ชั้น 2 -->
+                                <rect x="0" y="0" width="230" height="10" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.1"/>
+                                <text x="115" y="7.5" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a">ระเบียงทางเดินตึก 3 ชั้น 2</text>
+                                <!-- บันไดเชื่อมชั้น -->
+                                <use href="#icon-stairs" x="35" y="-5" transform="scale(0.8)"/>
+                                <!-- ห้อง Staff room1, 4B, 4A, 3B, 3A -->
+                                <rect class="map-zone" x="0" y="10" width="46" height="46" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="23" y="36" text-anchor="middle" font-size="7" font-weight="600" fill="#0f172a">Staff room1</text>
+                                <rect class="map-zone" x="46" y="10" width="46" height="46" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="69" y="36" text-anchor="middle" font-size="8" font-weight="600" fill="#0f172a">4B</text>
+                                <rect class="map-zone" x="92" y="10" width="46" height="46" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="115" y="36" text-anchor="middle" font-size="8" font-weight="600" fill="#0f172a">4A</text>
+                                <rect class="map-zone" x="138" y="10" width="46" height="46" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="161" y="36" text-anchor="middle" font-size="8" font-weight="600" fill="#0f172a">3B</text>
+                                <rect class="map-zone" x="184" y="10" width="46" height="46" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="207" y="36" text-anchor="middle" font-size="8" font-weight="600" fill="#0f172a">3A</text>
+                                <!-- แถบห้องน้ำสีม่วง -->
+                                <rect x="154" y="56" width="76" height="9" fill="#6d28d9" stroke="#0f172a" stroke-width="1"/>
+                                <text x="192" y="63" text-anchor="middle" font-size="5.5" fill="#fff">ห้องน้ำชาย-หญิง</text>
+                            </g>
+
+                            <!-- BLDG 3 FL3 -->
+                            <g transform="translate(142, 642)">
+                                <text x="-12" y="38" text-anchor="end" font-size="13" font-weight="600" fill="#1e293b">BLDG 3 FL3</text>
+                                <!-- ระเบียงทางเดินตึก 3 ชั้น 3 -->
+                                <rect x="0" y="0" width="230" height="10" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.1"/>
+                                <text x="115" y="7.5" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a">ระเบียงทางเดินตึก 3 ชั้น 3</text>
+                                <!-- บันไดเชื่อมชั้น -->
+                                <use href="#icon-stairs" x="35" y="-5" transform="scale(0.8)"/>
+                                <!-- ห้อง Ict lab2, 6B, 6A, 5B, 5A -->
+                                <rect class="map-zone" x="0" y="10" width="46" height="46" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="23" y="36" text-anchor="middle" font-size="7.5" font-weight="600" fill="#0f172a">Ict lab2</text>
+                                <rect class="map-zone" x="46" y="10" width="46" height="46" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="69" y="36" text-anchor="middle" font-size="8" font-weight="600" fill="#0f172a">6B</text>
+                                <rect class="map-zone" x="92" y="10" width="46" height="46" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="115" y="36" text-anchor="middle" font-size="8" font-weight="600" fill="#0f172a">6A</text>
+                                <rect class="map-zone" x="138" y="10" width="46" height="46" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="161" y="36" text-anchor="middle" font-size="8" font-weight="600" fill="#0f172a">5B</text>
+                                <rect class="map-zone" x="184" y="10" width="46" height="46" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="207" y="36" text-anchor="middle" font-size="8" font-weight="600" fill="#0f172a">5A</text>
+                                <!-- แถบห้องน้ำสีม่วง -->
+                                <rect x="154" y="56" width="76" height="9" fill="#6d28d9" stroke="#0f172a" stroke-width="1"/>
+                                <text x="192" y="63" text-anchor="middle" font-size="5.5" fill="#fff">ห้องน้ำชาย-หญิง</text>
+                            </g>
+
+                            <!-- บันไดหนีไฟสีแดงแนวตั้งด้านขวาของ BLDG 3 -->
+                            <g transform="translate(375, 494)">
+                                <rect x="0" y="0" width="16" height="214" fill="#ef4444" stroke="#0f172a" stroke-width="1.3"/>
+                                <use href="#icon-fire-stairs" x="8" y="115" transform="scale(0.8)"/>
+                            </g>
+                        </g>
+
+                        <!-- ========================================================= -->
+                        <!-- 5. BLDG 2 (สีฟ้าอมเขียว ด้านล่างกลาง) -->
+                        <!-- ========================================================= -->
+                        <g id="zone-bldg-2" transform="translate(396, 494)" font-family="Prompt, Sarabun, sans-serif">
+                            <!-- ระเบียงทางเดินตึก 2 ชั้น 1 -->
+                            <rect x="0" y="0" width="184" height="10" fill="#bef264" stroke="#0f172a" stroke-width="1.1"/>
+                            <text x="92" y="7.5" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a">ระเบียงทางเดินตึก 2 ชั้น 1</text>
+                            <!-- K2 Room (2 ห้อง), K1 Room (2 ห้อง) -->
+                            <rect class="map-zone" x="0" y="10" width="46" height="46" fill="#0891b2" stroke="#0f172a" stroke-width="1.2"/>
+                            <text x="23" y="36" text-anchor="middle" font-size="7.5" font-weight="600" fill="#0f172a">K2 Room</text>
+                            <rect class="map-zone" x="46" y="10" width="46" height="46" fill="#0891b2" stroke="#0f172a" stroke-width="1.2"/>
+                            <text x="69" y="36" text-anchor="middle" font-size="7.5" font-weight="600" fill="#0f172a">K2 Room</text>
+                            <rect class="map-zone" x="92" y="10" width="46" height="46" fill="#0891b2" stroke="#0f172a" stroke-width="1.2"/>
+                            <text x="115" y="36" text-anchor="middle" font-size="7.5" font-weight="600" fill="#0f172a">K1 Room</text>
+                            <rect class="map-zone" x="138" y="10" width="46" height="46" fill="#0891b2" stroke="#0f172a" stroke-width="1.2"/>
+                            <text x="161" y="36" text-anchor="middle" font-size="7.5" font-weight="600" fill="#0f172a">K1 Room</text>
+                            <!-- ป้ายชื่ออาคาร -->
+                            <text x="92" y="78" text-anchor="middle" font-size="13" font-weight="600" fill="#1e293b">BLDG 2 FL1</text>
+                        </g>
+
+                        <!-- ========================================================= -->
+                        <!-- 6. BLDG 1 และลานจอดรถ (สีเขียวเข้ม ด้านล่างขวา) -->
+                        <!-- ========================================================= -->
+                        <g id="zone-bldg-1" font-family="Prompt, Sarabun, sans-serif">
+                            <!-- BLDG 1 FL1 -->
+                            <g transform="translate(585, 494)">
+                                <!-- ระเบียงทางเดินตึก 1 ชั้น 1 -->
+                                <rect x="0" y="0" width="298" height="10" fill="#22c55e" stroke="#0f172a" stroke-width="1.1"/>
+                                <text x="149" y="7.5" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a">ระเบียงทางเดินตึก 1 ชั้น 1</text>
+                                <!-- บันไดหนีไฟแดงบนขวา -->
+                                <rect x="234" y="-3" width="42" height="14" fill="#ef4444" stroke="#0f172a" stroke-width="1.1"/>
+                                <use href="#icon-fire-stairs" x="255" y="4" transform="scale(0.65)"/>
+                                <!-- ห้องต่างๆ ชั้น 1 -->
+                                <rect class="map-zone" x="0" y="10" width="48" height="48" fill="#16a34a" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="24" y="37" text-anchor="middle" font-size="7" font-weight="600" fill="#0f172a">Primary Lab</text>
+                                
+                                <rect class="map-zone" x="48" y="10" width="44" height="48" fill="#16a34a" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="70" y="33" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a">Primary Art</text>
+                                <text x="70" y="42" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a">Room</text>
+                                
+                                <!-- บันได -->
+                                <rect x="92" y="10" width="18" height="48" fill="#1e293b" stroke="#0f172a" stroke-width="1.2"/>
+                                <use href="#icon-stairs" x="101" y="42" transform="scale(0.8)"/>
+
+                                <rect class="map-zone" x="110" y="10" width="48" height="48" fill="#16a34a" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="134" y="30" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a">ICT</text>
+                                <text x="134" y="38" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a">Department</text>
+                                <text x="134" y="46" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a">Room</text>
+
+                                <rect class="map-zone" x="158" y="10" width="48" height="48" fill="#16a34a" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="182" y="37" text-anchor="middle" font-size="7" font-weight="600" fill="#0f172a">Study Room</text>
+
+                                <rect class="map-zone" x="206" y="10" width="44" height="48" fill="#16a34a" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="228" y="37" text-anchor="middle" font-size="7" font-weight="600" fill="#0f172a">PE Room</text>
+
+                                <rect class="map-zone" x="250" y="10" width="48" height="48" fill="#16a34a" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="274" y="37" text-anchor="middle" font-size="7" font-weight="600" fill="#0f172a">Art Room</text>
+
+                                <!-- แถบห้องน้ำและลานจอดรถใต้ชั้น 1 -->
+                                <rect x="66" y="58" width="66" height="9" fill="#6d28d9" stroke="#0f172a" stroke-width="1"/>
+                                <text x="99" y="65" text-anchor="middle" font-size="5.5" fill="#fff">ห้องน้ำนักเรียน</text>
+                                <rect x="132" y="58" width="144" height="9" fill="#bef264" stroke="#0f172a" stroke-width="1"/>
+                                <text x="204" y="65" text-anchor="middle" font-size="5.5" fill="#0f172a">ลานจอดรถ</text>
+
+                                <!-- ป้ายชื่อชั้น -->
+                                <text x="308" y="40" font-size="13" font-weight="600" fill="#1e293b">BLDG 1 FL1</text>
+                            </g>
+
+                            <!-- BLDG 1 FL2 -->
+                            <g transform="translate(632, 574)">
+                                <!-- ระเบียงทางเดินตึก 1 ชั้น 2 -->
+                                <rect x="0" y="0" width="251" height="10" fill="#22c55e" stroke="#0f172a" stroke-width="1.1"/>
+                                <text x="125" y="7.5" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a">ระเบียงทางเดินตึก 1 ชั้น 2</text>
+                                <!-- ห้องต่างๆ ชั้น 2 -->
+                                <rect class="map-zone" x="0" y="10" width="48" height="44" fill="#16a34a" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="24" y="29" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a">Thai</text>
+                                <text x="24" y="37" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a">Department</text>
+                                <text x="24" y="45" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a">Room</text>
+
+                                <rect class="map-zone" x="48" y="10" width="22" height="44" fill="#16a34a" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="59" y="30" text-anchor="middle" font-size="6" font-weight="600" fill="#0f172a">HR</text>
+                                <text x="59" y="38" text-anchor="middle" font-size="6" font-weight="600" fill="#0f172a">Room</text>
+
+                                <rect class="map-zone" x="70" y="10" width="40" height="44" fill="#16a34a" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="90" y="35" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a">Hindi Room</text>
+
+                                <rect class="map-zone" x="110" y="10" width="46" height="44" fill="#16a34a" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="133" y="35" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a">Chinese Room</text>
+
+                                <rect class="map-zone" x="156" y="10" width="24" height="44" fill="#16a34a" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="168" y="29" text-anchor="middle" font-size="5.5" font-weight="600" fill="#0f172a">Compu</text>
+                                <text x="168" y="36" text-anchor="middle" font-size="5.5" font-weight="600" fill="#0f172a">-ter</text>
+                                <text x="168" y="43" text-anchor="middle" font-size="5.5" font-weight="600" fill="#0f172a">Room</text>
+
+                                <rect class="map-zone" x="180" y="10" width="24" height="44" fill="#16a34a" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="192" y="32" text-anchor="middle" font-size="6" font-weight="600" fill="#0f172a">Zen</text>
+                                <text x="192" y="40" text-anchor="middle" font-size="6" font-weight="600" fill="#0f172a">Room</text>
+
+                                <rect class="map-zone" x="204" y="10" width="47" height="44" fill="#16a34a" stroke="#0f172a" stroke-width="1.2"/>
+                                <text x="227" y="35" text-anchor="middle" font-size="6.5" font-weight="600" fill="#0f172a">France Room</text>
+
+                                <!-- ป้ายชื่อชั้น -->
+                                <text x="266" y="35" font-size="13" font-weight="600" fill="#1e293b">BLDG 1 FL2</text>
+                            </g>
+
+                            <!-- ด้านล่างตึก 1: ห้องน้ำสีม่วง, Old Office และ Car Park -->
+                            <g transform="translate(608, 634)">
+                                <!-- ห้องน้ำชาย-หญิงสีม่วง -->
+                                <rect x="0" y="0" width="28" height="16" fill="#6d28d9" stroke="#0f172a" stroke-width="1.1"/>
+                                <text x="14" y="7" text-anchor="middle" font-size="5.5" fill="#fff">ห้องน้ำ</text>
+                                <text x="14" y="13" text-anchor="middle" font-size="5.5" fill="#fff">หญิง</text>
+                                <rect x="0" y="16" width="28" height="16" fill="#6d28d9" stroke="#0f172a" stroke-width="1.1"/>
+                                <text x="14" y="23" text-anchor="middle" font-size="5.5" fill="#fff">ห้องน้ำ</text>
+                                <text x="14" y="29" text-anchor="middle" font-size="5.5" fill="#fff">ชาย</text>
+
+                                <!-- บันไดข้าง Old Office -->
+                                <use href="#icon-stairs" x="-12" y="42" transform="scale(0.8)"/>
+
+                                <!-- Old Office -->
+                                <rect class="map-zone" x="0" y="34" width="78" height="68" fill="url(#grad-oldoffice)" stroke="#0f172a" stroke-width="1.3"/>
+                                <text x="39" y="71" text-anchor="middle" font-size="8" font-weight="700" fill="#0f172a">Old Office</text>
+
+                                <!-- Car Park ขนาดใหญ่ -->
+                                <rect class="map-zone" x="78" y="12" width="196" height="98" fill="url(#grad-carpark)" stroke="#0f172a" stroke-width="1.4"/>
+                                <text x="176" y="64" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">Car Park</text>
+                            </g>
+                        </g>
+
+                        <!-- ========================================================= -->
+                        <!-- 7. สัญลักษณ์คำอธิบาย (Legend ด้านล่างซ้ายตรงตามภาพ) -->
+                        <!-- ========================================================= -->
+                        <g id="map-legend" transform="translate(215, 735)" font-family="Prompt, Sarabun, sans-serif">
+                            <!-- แถวกล่องสีอาคาร 1 - M -->
+                            <rect x="0" y="0" width="46" height="46" fill="#84cc16" stroke="#0f172a" stroke-width="1.2"/>
+                            <text x="23" y="26" text-anchor="middle" font-size="7" font-weight="700" fill="#0f172a">BLDG M</text>
+
+                            <rect x="0" y="50" width="46" height="46" fill="#06b6d4" stroke="#0f172a" stroke-width="1.2"/>
+                            <text x="23" y="76" text-anchor="middle" font-size="7" font-weight="700" fill="#0f172a">BLDG5</text>
+
+                            <rect x="0" y="100" width="46" height="46" fill="#fb923c" stroke="#0f172a" stroke-width="1.2"/>
+                            <text x="23" y="126" text-anchor="middle" font-size="7" font-weight="700" fill="#0f172a">BLDG4</text>
+
+                            <rect x="0" y="150" width="46" height="46" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+                            <text x="23" y="176" text-anchor="middle" font-size="7" font-weight="700" fill="#0f172a">BLDG 3</text>
+
+                            <rect x="0" y="200" width="46" height="46" fill="#bef264" stroke="#0f172a" stroke-width="1.2"/>
+                            <text x="23" y="226" text-anchor="middle" font-size="7" font-weight="700" fill="#0f172a">BLDG2</text>
+
+                            <rect x="0" y="250" width="46" height="46" fill="#16a34a" stroke="#0f172a" stroke-width="1.2"/>
+                            <text x="23" y="276" text-anchor="middle" font-size="7" font-weight="700" fill="#0f172a">BLDG1</text>
+
+                            <!-- สัญลักษณ์ ห้องน้ำ, บันได, บันไดหนีไฟ -->
+                            <rect x="56" y="0" width="46" height="46" fill="#6d28d9" stroke="#0f172a" stroke-width="1.2"/>
+                            <text x="79" y="26" text-anchor="middle" font-size="7" font-weight="700" fill="#0f172a">Toilet</text>
+                            <text x="110" y="27" font-size="11" font-weight="600" fill="#1e293b">ห้องน้ำ</text>
+
+                            <rect x="56" y="50" width="22" height="46" fill="url(#grad-stairs)" stroke="#0f172a" stroke-width="1.2"/>
+                            <use href="#icon-stairs" x="67" y="73" transform="scale(0.9)"/>
+                            <text x="88" y="77" font-size="11" font-weight="600" fill="#1e293b">บันได</text>
+
+                            <rect x="56" y="100" width="22" height="46" fill="#ef4444" stroke="#0f172a" stroke-width="1.2"/>
+                            <use href="#icon-fire-stairs" x="67" y="123" transform="scale(0.9)"/>
+                            <text x="88" y="127" font-size="11" font-weight="600" fill="#1e293b">บันไดหนีไฟ</text>
+                        </g>
+                    </svg>
+
+                    <!-- Layer สำหรับหมุดจุดยืนเวร (Pin Layer) -->
+                    <div id="map-pins-layer" class="absolute inset-0 pointer-events-none"></div>
+
+                    <!-- Layer สำหรับการ์ดลอยแสดงข้อมูลจุดยืนเวร (Floating Popover) -->
+                    <div id="map-popover-layer" class="absolute inset-0 pointer-events-none z-20"></div>
+                </div>
+            </div>
+
+            <!-- แถบคำแนะนำการใช้งานใต้แผนที่ -->
+            <div class="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="info" class="w-4 h-4 text-blue-600 shrink-0"></i>
+                    <span><strong>คำแนะนำ:</strong> คลิกที่หมุดสีบนแผนที่ หรือคลิกรายชื่อครูด้านขวา เพื่อดูการ์ดรายละเอียดจุดยืนเวรลอยขึ้นมา</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> เวรเช้า</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> พักกลางวัน</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span> เวรเย็น</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- ส่วนรายการครูและตารางปฏิบัติหน้าที่ (4 คอลัมน์บนจอใหญ่) -->
+        <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden" style="height: calc(76vh + 94px); min-height: 620px;">
+            <!-- Header ของรายการครู -->
+            <div class="px-4 py-3.5 border-b border-slate-200 bg-slate-50/80 flex items-center justify-between">
+                <div>
+                    <h2 class="font-heading font-semibold text-slate-800 text-base">รายชื่อครูผู้ปฏิบัติหน้าที่</h2>
+                    <p id="teacher-list-subtitle" class="text-xs text-slate-500">แสดงทั้งหมด 0 รายการ</p>
+                </div>
+                <button onclick="openAddDutyModal()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                    <span>เพิ่มเวรครู</span>
+                </button>
+            </div>
+
+            <!-- รายการการ์ดครู (Scrollable) -->
+            <div id="teacher-list-container" class="flex-1 overflow-y-auto p-3 space-y-2.5 bg-slate-50/40">
+                <!-- รายการจะถูกสร้างด้วย JavaScript -->
+            </div>
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 1: นำเข้าข้อมูลจาก Google Sheet / CSV -->
+    <!-- ===================================================================== -->
+    <div id="import-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                        <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-heading font-bold text-slate-900 text-base">นำเข้าข้อมูลจาก Google Sheet / CSV</h3>
+                        <p class="text-xs text-slate-500">รองรับคอลัมน์: ชื่อครู, อีเมล, หน้าที่ที่ต้องทำ, เวลาที่ทำ, จุดที่ต้องไปยืนเวร</p>
+                    </div>
+                </div>
+                <button onclick="closeImportModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- แท็บเลือกวิธีนำเข้า -->
+            <div class="px-6 pt-3 border-b border-slate-200 flex gap-4 text-sm font-medium">
+                <button id="tab-paste-btn" onclick="switchImportTab('paste')" class="pb-2.5 border-b-2 border-emerald-600 text-emerald-700">
+                    1. วางข้อมูลจาก Sheet (Copy-Paste)
+                </button>
+                <button id="tab-file-btn" onclick="switchImportTab('file')" class="pb-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-700">
+                    2. อัปโหลดไฟล์ .CSV
+                </button>
+                <button id="tab-url-btn" onclick="switchImportTab('url')" class="pb-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-700">
+                    3. ลิงก์ Google Sheet (CSV URL)
+                </button>
+            </div>
+
+            <div class="p-6 overflow-y-auto space-y-4 text-sm">
+                <!-- แท็บ 1: วางข้อมูล -->
+                <div id="import-panel-paste" class="space-y-3">
+                    <div class="flex items-center justify-between">
+                        <label class="font-medium text-slate-700">คัดลอกตารางจาก Google Sheets หรือ Excel แล้ววางลงในช่องด้านล่าง:</label>
+                        <button onclick="fillSampleSheetText()" class="text-xs text-blue-600 hover:underline font-medium">
+                            ใส่ข้อมูลตัวอย่าง
+                        </button>
+                    </div>
+                    <textarea id="paste-sheet-textarea" rows="7" placeholder="ชื่อครู	อีเมล	หน้าที่ที่ต้องทำ	เวลาที่ทำ	จุดที่ต้องไปยืนเวร&#10;ครูสมชาย ใจดี	somchai@school.ac.th	ดูแลความเรียบร้อยแถวหน้าเสาธง	07:00 - 08:00	Assembly Area" class="w-full p-3 border border-slate-300 rounded-xl font-mono text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+                    <div class="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-800 space-y-1">
+                        <p class="font-semibold">✨ ระบบจับคู่พิกัดอัตโนมัติ (Auto-Mapping):</p>
+                        <p>ระบบจะแปลงชื่อจุดยืนเวรในชีตให้ไปปักหมุดตรงห้องหรืออาคารบนผังโรงเรียนอัตโนมัติ เช่น <code class="bg-white px-1 rounded">Assembly Area</code>, <code class="bg-white px-1 rounded">Play Ground</code>, <code class="bg-white px-1 rounded">TUCK SHOP</code>, <code class="bg-white px-1 rounded">Running Track</code>, <code class="bg-white px-1 rounded">Car Park</code>, <code class="bg-white px-1 rounded">Library</code>, <code class="bg-white px-1 rounded">M306</code>, <code class="bg-white px-1 rounded">Ict lab1</code>, <code class="bg-white px-1 rounded">Clinic</code>, <code class="bg-white px-1 rounded">K1 Room</code>, <code class="bg-white px-1 rounded">Primary Lab</code> ฯลฯ</p>
+                    </div>
+                </div>
+
+                <!-- แท็บ 2: อัปโหลด CSV -->
+                <div id="import-panel-file" class="hidden space-y-3">
+                    <label class="block font-medium text-slate-700">เลือกไฟล์ .csv ที่บันทึกจาก Google Sheets (File → Download → Comma Separated Values .csv)</label>
+                    <div class="border-2 border-dashed border-slate-300 rounded-2xl p-8 text-center hover:border-emerald-500 transition bg-slate-50">
+                        <i data-lucide="upload-cloud" class="w-10 h-10 text-emerald-600 mx-auto mb-2"></i>
+                        <p class="text-sm font-medium text-slate-700 mb-2">เลือกไฟล์ CSV จากเครื่องของคุณ</p>
+                        <input id="csv-file-input" type="file" accept=".csv,text/csv" onchange="handleCSVFileUpload(event)" class="text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer">
+                    </div>
+                </div>
+
+                <!-- แท็บ 3: ลิงก์ Google Sheet Published CSV -->
+                <div id="import-panel-url" class="hidden space-y-3">
+                    <label class="block font-medium text-slate-700">วางลิงก์ Google Sheet ที่เผยแพร่เป็น CSV (Publish to web → CSV)</label>
+                    <input id="google-sheet-url-input" type="url" placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    <p class="text-xs text-slate-500">วิธีรับลิงก์: เปิด Google Sheet → ไฟล์ (File) → แชร์ (Share) → เผยแพร่ไปยังเว็บ (Publish to web) → เลือกเป็น <strong>ค่าที่คั่นด้วยจุลภาค (.csv)</strong> แล้วคัดลอกลิงก์มาวาง</p>
+                </div>
+
+                <!-- ตัวเลือกโหมดการนำเข้า -->
+                <div class="flex items-center gap-4 pt-2 border-t border-slate-100">
+                    <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700">
+                        <input type="radio" name="import-mode" value="replace" checked class="text-emerald-600 focus:ring-emerald-500">
+                        <span>แทนที่ข้อมูลเดิมทั้งหมด</span>
+                    </label>
+                    <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700">
+                        <input type="radio" name="import-mode" value="append" class="text-emerald-600 focus:ring-emerald-500">
+                        <span>เพิ่มต่อท้ายข้อมูลเดิม</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+                <button onclick="closeImportModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-200/70 transition">ยกเลิก</button>
+                <button onclick="processImport()" class="px-5 py-2 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+                    นำเข้าข้อมูลลงแผนที่
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 2: เพิ่ม / แก้ไขข้อมูลจุดยืนเวรครู -->
+    <!-- ===================================================================== -->
+    <div id="duty-form-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <h3 id="duty-modal-title" class="font-heading font-bold text-slate-900 text-base">เพิ่มจุดยืนเวรครูใหม่</h3>
+                <button onclick="closeDutyFormModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="duty-form" onsubmit="saveDutyForm(event)" class="p-6 space-y-3.5 text-sm">
+                <input type="hidden" id="form-duty-id">
+                
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อ-นามสกุลครู *</label>
+                        <input id="form-teacher-name" type="text" required placeholder="เช่น ครูสมศรี รักเรียน" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">อีเมลติดต่อ *</label>
+                        <input id="form-teacher-email" type="email" required placeholder="teacher@school.ac.th" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">หน้าที่ที่ต้องทำ *</label>
+                    <input id="form-duty-task" type="text" required placeholder="เช่น ดูแลความเรียบร้อยนักเรียนช่วงเช้า และคัดกรองหน้าอาคาร" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">ช่วงเวลาที่ทำ *</label>
+                        <input id="form-duty-time" type="text" required placeholder="เช่น 07:00 - 08:00" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">ประเภทช่วงเวร</label>
+                        <select id="form-duty-shift" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="morning">🌅 เวรเช้า (07:00 - 08:00)</option>
+                            <option value="lunch">☀️ พักกลางวัน (11:30 - 13:00)</option>
+                            <option value="afternoon">🌇 เวรเย็น (15:30 - 16:30)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">จุดที่ต้องไปยืนเวร (ชื่อห้อง/บริเวณ) *</label>
+                        <input id="form-duty-location" type="text" required placeholder="เช่น Assembly Area หรือ BLDG 1 FL1" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">โซนอาคาร</label>
+                        <select id="form-duty-building" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="BLDG M">BLDG M (อาคาร M)</option>
+                            <option value="BLDG 5">BLDG 5 (อาคาร 5)</option>
+                            <option value="BLDG 4">BLDG 4 (อาคาร 4)</option>
+                            <option value="BLDG 3">BLDG 3 (อาคาร 3)</option>
+                            <option value="BLDG 2">BLDG 2 (อาคาร 2)</option>
+                            <option value="BLDG 1">BLDG 1 & Car Park</option>
+                            <option value="ACTIVITY">ลานกิจกรรม / Running Track</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">พิกัดแนวนอน X (%)</label>
+                        <input id="form-coord-x" type="number" step="0.1" min="0" max="100" required class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">พิกัดแนวตั้ง Y (%)</label>
+                        <input id="form-coord-y" type="number" step="0.1" min="0" max="100" required class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white">
+                    </div>
+                </div>
+
+                <div class="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
+                    <button type="button" onclick="closeDutyFormModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">ยกเลิก</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition">บันทึกข้อมูล</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. ฐานข้อมูลพิกัดห้องและอาคารบนผัง SVG (เปอร์เซ็นต์ X, Y จากขนาด 1000x1060)
+        // =========================================================================
+        const LOCATION_COORDINATES = [
+            // BLDG M
+            { keywords: ['stage', 'เวที', 'm bldg fl4', 'm fl4', 'ชั้น 4 ตึก m'], x: 65.0, y: 6.5, building: 'BLDG M', label: 'M BLDG FL4 (STAGE / โถงชั้น 4)' },
+            { keywords: ['m306'], x: 64.3, y: 14.6, building: 'BLDG M', label: 'M BLDG FL3 - ห้อง M306' },
+            { keywords: ['m307'], x: 70.6, y: 14.6, building: 'BLDG M', label: 'M BLDG FL3 - ห้อง M307' },
+            { keywords: ['m308'], x: 75.2, y: 14.6, building: 'BLDG M', label: 'M BLDG FL3 - ห้อง M308' },
+            { keywords: ['m309'], x: 80.6, y: 14.6, building: 'BLDG M', label: 'M BLDG FL3 - ห้อง M309' },
+            { keywords: ['walk way bldg m. fl3', 'walkway fl3', 'ทางเดินตึก m ชั้น 3'], x: 74.6, y: 17.5, building: 'BLDG M', label: 'Walk Way BLDG M. FL3' },
+            { keywords: ['m303'], x: 64.2, y: 20.2, building: 'BLDG M', label: 'M BLDG FL3 - ห้อง M303' },
+            { keywords: ['m304'], x: 70.3, y: 20.2, building: 'BLDG M', label: 'M BLDG FL3 - ห้อง M304' },
+            { keywords: ['m305'], x: 75.9, y: 20.2, building: 'BLDG M', label: 'M BLDG FL3 - ห้อง M305' },
+            { keywords: ['m302'], x: 80.0, y: 20.2, building: 'BLDG M', label: 'M BLDG FL3 - ห้อง M302' },
+            { keywords: ['staff room3', 'staff room 3', 'm bldg fl3'], x: 83.0, y: 20.2, building: 'BLDG M', label: 'M BLDG FL3 - Staff Room3' },
+
+            { keywords: ['m206'], x: 64.3, y: 25.4, building: 'BLDG M', label: 'M BLDG FL2 - ห้อง M206' },
+            { keywords: ['m207'], x: 70.3, y: 25.4, building: 'BLDG M', label: 'M BLDG FL2 - ห้อง M207' },
+            { keywords: ['m208'], x: 76.0, y: 25.4, building: 'BLDG M', label: 'M BLDG FL2 - ห้อง M208' },
+            { keywords: ['m209'], x: 81.7, y: 25.4, building: 'BLDG M', label: 'M BLDG FL2 - ห้อง M209' },
+            { keywords: ['walk way bldg m. fl2', 'walkway fl2', 'ทางเดินตึก m ชั้น 2'], x: 74.6, y: 28.3, building: 'BLDG M', label: 'Walk Way BLDG M. FL2' },
+            { keywords: ['m203'], x: 64.2, y: 31.0, building: 'BLDG M', label: 'M BLDG FL2 - ห้อง M203' },
+            { keywords: ['m204'], x: 70.3, y: 31.0, building: 'BLDG M', label: 'M BLDG FL2 - ห้อง M204' },
+            { keywords: ['m205'], x: 75.9, y: 31.0, building: 'BLDG M', label: 'M BLDG FL2 - ห้อง M205' },
+            { keywords: ['m202'], x: 80.0, y: 31.0, building: 'BLDG M', label: 'M BLDG FL2 - ห้อง M202' },
+            { keywords: ['staff room2', 'staff room 2', 'm bldg fl2'], x: 83.0, y: 31.0, building: 'BLDG M', label: 'M BLDG FL2 - Staff Room2' },
+
+            { keywords: ['library', 'ห้องสมุด'], x: 65.7, y: 38.4, building: 'BLDG M', label: 'M BLDG FL1 - Library (ห้องสมุด)' },
+            { keywords: ['store room', 'ห้องเก็บของ'], x: 72.7, y: 38.4, building: 'BLDG M', label: 'M BLDG FL1 - Store Room' },
+            { keywords: ['office', 'สำนักงานตึก m', 'm bldg fl1', 'ทางเดินตึก m', 'bldg m'], x: 79.9, y: 38.4, building: 'BLDG M', label: 'M BLDG FL1 - Office' },
+
+            // BLDG 5
+            { keywords: ['bldg 5 fl2', 'ตึก 5 ชั้น 2', 'อาคาร 5 ชั้น 2'], x: 31.0, y: 24.0, building: 'BLDG 5', label: 'BLDG 5 FL2 (อาคาร 5 ชั้น 2)' },
+            { keywords: ['ครัว', 'kitchen', 'ห้องครัว'], x: 22.8, y: 30.5, building: 'BLDG 5', label: 'BLDG 5 FL1 - ห้องครัว' },
+            { keywords: ['bldg 5 fl1', 'bldg 5', 'bldg5', 'ตึก 5', 'อาคาร 5'], x: 32.0, y: 30.5, building: 'BLDG 5', label: 'BLDG 5 FL1 (อาคาร 5 ชั้น 1)' },
+
+            // BLDG 4 & ลานกิจกรรม
+            { keywords: ['ict lab1', 'ict lab 1', 'bldg 4 fl2', 'bldg 4', 'bldg4', 'อาคาร 4', 'ตึก 4'], x: 16.8, y: 38.5, building: 'BLDG 4', label: 'BLDG 4 FL2 - ICT Lab 1' },
+            { keywords: ['play ground', 'playground', 'สนามเด็กเล่น'], x: 31.5, y: 38.8, building: 'ACTIVITY', label: 'Play Ground (ลานเด็กเล่น)' },
+            { keywords: ['open court', 'opencourt', 'ลานอเนกประสงค์'], x: 39.2, y: 38.8, building: 'ACTIVITY', label: 'Open Court (ลานเปิด)' },
+            { keywords: ['assembly area', 'assembly', 'ลานเข้าแถว', 'หน้าเสาธง', 'ลานกิจกรรม'], x: 50.9, y: 38.8, building: 'ACTIVITY', label: 'Assembly Area (ลานรวมแถว)' },
+            { keywords: ['tuck shop', 'tuckshop', 'ร้านค้า', 'สหกรณ์'], x: 28.0, y: 45.3, building: 'ACTIVITY', label: 'TUCK SHOP (ร้านค้าสวัสดิการ)' },
+            { keywords: ['running track', 'ลู่วิ่ง', 'สนามวิ่ง'], x: 44.6, y: 45.2, building: 'ACTIVITY', label: 'Running Track (ลู่วิ่ง)' },
+
+            // BLDG 3
+            { keywords: ['clinic', 'ห้องพยาบาล'], x: 16.5, y: 49.6, building: 'BLDG 3', label: 'BLDG 3 FL1 - Clinic (ห้องพยาบาล)' },
+            { keywords: ['2b'], x: 21.1, y: 49.6, building: 'BLDG 3', label: 'BLDG 3 FL1 - ห้อง 2B' },
+            { keywords: ['2a'], x: 25.7, y: 49.6, building: 'BLDG 3', label: 'BLDG 3 FL1 - ห้อง 2A' },
+            { keywords: ['1b'], x: 30.3, y: 49.6, building: 'BLDG 3', label: 'BLDG 3 FL1 - ห้อง 1B' },
+            { keywords: ['1a', 'bldg 3 fl1'], x: 34.9, y: 49.6, building: 'BLDG 3', label: 'BLDG 3 FL1 - ห้อง 1A' },
+
+            { keywords: ['staff room1', 'staff room 1', 'ห้องพักครู 1'], x: 16.5, y: 56.4, building: 'BLDG 3', label: 'BLDG 3 FL2 - Staff room1' },
+            { keywords: ['4b'], x: 21.1, y: 56.4, building: 'BLDG 3', label: 'BLDG 3 FL2 - ห้อง 4B' },
+            { keywords: ['4a'], x: 25.7, y: 56.4, building: 'BLDG 3', label: 'BLDG 3 FL2 - ห้อง 4A' },
+            { keywords: ['3b'], x: 30.3, y: 56.4, building: 'BLDG 3', label: 'BLDG 3 FL2 - ห้อง 3B' },
+            { keywords: ['3a', 'bldg 3 fl2'], x: 34.9, y: 56.4, building: 'BLDG 3', label: 'BLDG 3 FL2 - ห้อง 3A' },
+
+            { keywords: ['ict lab2', 'ict lab 2'], x: 16.5, y: 63.6, building: 'BLDG 3', label: 'BLDG 3 FL3 - ICT Lab 2' },
+            { keywords: ['6b'], x: 21.1, y: 63.6, building: 'BLDG 3', label: 'BLDG 3 FL3 - ห้อง 6B' },
+            { keywords: ['6a'], x: 25.7, y: 63.6, building: 'BLDG 3', label: 'BLDG 3 FL3 - ห้อง 6A' },
+            { keywords: ['5b'], x: 30.3, y: 63.6, building: 'BLDG 3', label: 'BLDG 3 FL3 - ห้อง 5B' },
+            { keywords: ['5a', 'bldg 3 fl3', 'bldg 3', 'bldg3', 'อาคาร 3', 'ตึก 3'], x: 34.9, y: 63.6, building: 'BLDG 3', label: 'BLDG 3 FL3 - ห้อง 5A' },
+
+            // BLDG 2
+            { keywords: ['k2 room', 'k2', 'อนุบาล 2'], x: 44.2, y: 49.6, building: 'BLDG 2', label: 'BLDG 2 FL1 - K2 Room' },
+            { keywords: ['k1 room', 'k1', 'อนุบาล 1', 'bldg 2 fl1', 'bldg 2', 'bldg2', 'อาคาร 2', 'ตึก 2'], x: 53.4, y: 49.6, building: 'BLDG 2', label: 'BLDG 2 FL1 - K1 Room' },
+
+            // BLDG 1 & Car Park
+            { keywords: ['primary lab'], x: 60.9, y: 49.6, building: 'BLDG 1', label: 'BLDG 1 FL1 - Primary Lab' },
+            { keywords: ['primary art'], x: 65.5, y: 49.6, building: 'BLDG 1', label: 'BLDG 1 FL1 - Primary Art Room' },
+            { keywords: ['ict department'], x: 71.9, y: 49.6, building: 'BLDG 1', label: 'BLDG 1 FL1 - ICT Department Room' },
+            { keywords: ['study room'], x: 76.7, y: 49.6, building: 'BLDG 1', label: 'BLDG 1 FL1 - Study Room' },
+            { keywords: ['pe room', 'ห้องพละ'], x: 81.3, y: 49.6, building: 'BLDG 1', label: 'BLDG 1 FL1 - PE Room' },
+            { keywords: ['art room', 'ห้องศิลปะ', 'bldg 1 fl1'], x: 85.9, y: 49.6, building: 'BLDG 1', label: 'BLDG 1 FL1 - Art Room' },
+
+            { keywords: ['thai department', 'หมวดภาษาไทย'], x: 65.6, y: 57.0, building: 'BLDG 1', label: 'BLDG 1 FL2 - Thai Department Room' },
+            { keywords: ['hr room', 'ฝ่ายบุคคล'], x: 69.1, y: 57.0, building: 'BLDG 1', label: 'BLDG 1 FL2 - HR Room' },
+            { keywords: ['hindi room'], x: 72.2, y: 57.0, building: 'BLDG 1', label: 'BLDG 1 FL2 - Hindi Room' },
+            { keywords: ['chinese room', 'ห้องภาษาจีน'], x: 76.5, y: 57.0, building: 'BLDG 1', label: 'BLDG 1 FL2 - Chinese Room' },
+            { keywords: ['computer room', 'ห้องคอมพิวเตอร์'], x: 80.0, y: 57.0, building: 'BLDG 1', label: 'BLDG 1 FL2 - Computer Room' },
+            { keywords: ['zen room'], x: 82.4, y: 57.0, building: 'BLDG 1', label: 'BLDG 1 FL2 - Zen Room' },
+            { keywords: ['france room', 'ห้องภาษาฝรั่งเศส', 'bldg 1 fl2', 'bldg 1', 'bldg1', 'อาคาร 1', 'ตึก 1'], x: 85.9, y: 57.0, building: 'BLDG 1', label: 'BLDG 1 FL2 - France Room' },
+
+            { keywords: ['old office', 'สำนักงานเก่า'], x: 64.7, y: 66.2, building: 'BLDG 1', label: 'Old Office (อาคารสำนักงานเก่า)' },
+            { keywords: ['car park', 'carpark', 'ลานจอดรถ', 'จอดรถ', 'ประตู'], x: 78.4, y: 65.5, building: 'BLDG 1', label: 'Car Park (ลานจอดรถหลัก)' }
+        ];
+
+        // =========================================================================
+        // 2. ข้อมูลเริ่มต้นตัวอย่าง (จำลองจาก Google Sheet)
+        // =========================================================================
+        const DEFAULT_DUTIES = [
+            {
+                id: 'duty-1',
+                name: 'ครูอรทัย สุขสวัสดิ์',
+                email: 'orathai.s@school.ac.th',
+                task: 'ดูแลการจราจร จุดรับ-ส่งนักเรียน และความปลอดภัยบริเวณลานจอดรถ',
+                time: '07:00 - 08:00',
+                shift: 'morning',
+                location: 'Car Park (ลานจอดรถหลัก)',
+                building: 'BLDG 1',
+                x: 78.4,
+                y: 65.5
+            },
+            {
+                id: 'duty-2',
+                name: 'ครูณัฐพล วงศ์เจริญ',
+                email: 'nattapol.w@school.ac.th',
+                task: 'จัดระเบียบแถวนักเรียนหน้าเสาธงและดูแลความเรียบร้อยช่วงเข้าแถวเช้า',
+                time: '07:15 - 08:00',
+                shift: 'morning',
+                location: 'Assembly Area (ลานรวมแถว)',
+                building: 'ACTIVITY',
+                x: 50.9,
+                y: 38.8
+            },
+            {
+                id: 'duty-3',
+                name: 'ครูศิริพร แก้วมณี',
+                email: 'siriporn.k@school.ac.th',
+                task: 'ดูแลนักเรียนระดับชั้นอนุบาล K1 - K2 ช่วงผู้ปกครองมาส่งตอนเช้า',
+                time: '07:00 - 08:00',
+                shift: 'morning',
+                location: 'BLDG 2 FL1 - K1 Room',
+                building: 'BLDG 2',
+                x: 53.4,
+                y: 49.6
+            },
+            {
+                id: 'duty-4',
+                name: 'ครูธนากร มั่นคง',
+                email: 'thanakorn.m@school.ac.th',
+                task: 'ดูแลความเรียบร้อยและการซื้ออาหารของนักเรียนบริเวณร้านค้าสวัสดิการ',
+                time: '11:30 - 13:00',
+                shift: 'lunch',
+                location: 'TUCK SHOP (ร้านค้าสวัสดิการ)',
+                building: 'ACTIVITY',
+                x: 28.0,
+                y: 45.3
+            },
+            {
+                id: 'duty-5',
+                name: 'ครูกัญญาภัค ศรีวิไล',
+                email: 'kanyapak.s@school.ac.th',
+                task: 'ดูแลความปลอดภัยนักเรียนเล่นเครื่องเล่นช่วงพักกลางวัน',
+                time: '11:30 - 13:00',
+                shift: 'lunch',
+                location: 'Play Ground (ลานเด็กเล่น)',
+                building: 'ACTIVITY',
+                x: 31.5,
+                y: 38.8
+            },
+            {
+                id: 'duty-6',
+                name: 'ครูวรวุฒิ จันทร์เพ็ญ',
+                email: 'worawut.c@school.ac.th',
+                task: 'ตรวจความเรียบร้อยห้องสมุดและโถงชั้น 1 อาคาร M ช่วงพักกลางวัน',
+                time: '12:00 - 13:00',
+                shift: 'lunch',
+                location: 'M BLDG FL1 - Library',
+                building: 'BLDG M',
+                x: 65.7,
+                y: 38.4
+            },
+            {
+                id: 'duty-7',
+                name: 'ครูพิมพ์ชนก บุญเรือง',
+                email: 'pimchanok.b@school.ac.th',
+                task: 'ตรวจตราความเรียบร้อยระเบียงทางเดินอาคาร 3 และส่งนักเรียนกลับบ้าน',
+                time: '15:30 - 16:30',
+                shift: 'afternoon',
+                location: 'BLDG 3 FL1 - Clinic / 2B',
+                building: 'BLDG 3',
+                x: 21.1,
+                y: 49.6
+            },
+            {
+                id: 'duty-8',
+                name: 'ครูเอกชัย รัตนากร',
+                email: 'ekachai.r@school.ac.th',
+                task: 'ดูแลนักเรียนทำกิจกรรมกีฬาช่วงเย็นบริเวณลู่วิ่งและสนามเปิด',
+                time: '15:30 - 16:30',
+                shift: 'afternoon',
+                location: 'Running Track / Open Court',
+                building: 'ACTIVITY',
+                x: 44.6,
+                y: 45.2
+            },
+            {
+                id: 'duty-9',
+                name: 'ครูนฤมล เทพพิทักษ์',
+                email: 'narumon.t@school.ac.th',
+                task: 'ดูแลความเรียบร้อยหน้าห้อง ICT Lab 1 และตรวจปิดห้องเรียนอาคาร 4',
+                time: '15:45 - 16:30',
+                shift: 'afternoon',
+                location: 'BLDG 4 FL2 - ICT Lab 1',
+                building: 'BLDG 4',
+                x: 16.8,
+                y: 38.5
+            }
+        ];
+
+        // =========================================================================
+        // 3. สถานะของแอปพลิเคชัน (Application State)
+        // =========================================================================
+        let duties = [];
+        let selectedDutyId = null;
+        let currentShiftFilter = 'all';
+        let mapZoom = 1;
+        let isCalibrationMode = false;
+        let activeImportTab = 'paste';
+
+        // โหลดข้อมูลจาก LocalStorage หรือใช้ค่าเริ่มต้น
+        function initApp() {
+            const savedDuties = localStorage.getItem('teacher_duty_data_v2');
+            if (savedDuties) {
+                try {
+                    duties = JSON.parse(savedDuties);
+                } catch (e) {
+                    duties = [...DEFAULT_DUTIES];
+                }
+            } else {
+                duties = [...DEFAULT_DUTIES];
+            }
+
+            // โหลดภาพแผนที่ที่เคยอัปโหลดไว้ (ถ้ามี)
+            const savedCustomMap = localStorage.getItem('teacher_duty_custom_map');
+            if (savedCustomMap) {
+                applyCustomMapImage(savedCustomMap);
+            }
+
+            populateMyDutyDropdown();
+            renderAll();
+            lucide.createIcons();
+
+            // เลือกจุดแรกอัตโนมัติเพื่อให้ผู้ใช้เห็นตัวอย่าง Floating Card ทันที
+            if (duties.length > 0) {
+                setTimeout(() => {
+                    selectDuty(duties[1].id, false);
+                }, 300);
+            }
+        }
+
+        function saveDutiesToStorage() {
+            localStorage.setItem('teacher_duty_data_v2', JSON.stringify(duties));
+        }
+
+        // =========================================================================
+        // 4. ระบบจับคู่ชื่อจุดยืนเวรเข้ากับพิกัดบนผังโรงเรียนอัตโนมัติ
+        // =========================================================================
+        function matchLocationToCoordinates(locationText) {
+            const text = (locationText || '').toLowerCase().trim();
+            for (const item of LOCATION_COORDINATES) {
+                for (const kw of item.keywords) {
+                    if (text.includes(kw)) {
+                        // เพิ่มค่าสุ่มเล็กน้อย (±1.2%) เพื่อไม่ให้หมุดที่อยู่ห้องเดียวกันซ้อนทับกันสนิท
+                        const jitterX = (Math.random() - 0.5) * 2.2;
+                        const jitterY = (Math.random() - 0.5) * 1.8;
+                        return {
+                            x: Number(Math.max(4, Math.min(96, item.x + jitterX)).toFixed(1)),
+                            y: Number(Math.max(4, Math.min(96, item.y + jitterY)).toFixed(1)),
+                            building: item.building
+                        };
+                    }
+                }
+            }
+            // ค่าเริ่มต้นหากไม่พบชื่อห้องที่ตรงกัน (วางบริเวณ Assembly Area)
+            return {
+                x: Number((48 + Math.random() * 6).toFixed(1)),
+                y: Number((37 + Math.random() * 4).toFixed(1)),
+                building: 'ACTIVITY'
+            };
+        }
+
+        function detectShiftFromTime(timeText) {
+            const t = (timeText || '').toLowerCase();
+            if (t.includes('เช้า') || t.includes('06:') || t.includes('07:') || t.includes('08:')) return 'morning';
+            if (t.includes('กลางวัน') || t.includes('เที่ยง') || t.includes('11:') || t.includes('12:') || t.includes('13:')) return 'lunch';
+            if (t.includes('เย็น') || t.includes('บ่าย') || t.includes('15:') || t.includes('16:') || t.includes('17:')) return 'afternoon';
+            return 'morning';
+        }
+
+        // =========================================================================
+        // 5. การกรองข้อมูล (Filter & Search)
+        // =========================================================================
+        function getFilteredDuties() {
+            const searchQuery = document.getElementById('search-input').value.toLowerCase().trim();
+            const buildingFilter = document.getElementById('building-filter-select').value;
+
+            return duties.filter(d => {
+                // กรองช่วงเวลา
+                if (currentShiftFilter !== 'all' && d.shift !== currentShiftFilter) return false;
+
+                // กรองอาคาร
+                if (buildingFilter !== 'all' && d.building !== buildingFilter) return false;
+
+                // กรองคำค้นหา
+                if (searchQuery) {
+                    const haystack = `${d.name} ${d.email} ${d.task} ${d.time} ${d.location} ${d.building}`.toLowerCase();
+                    if (!haystack.includes(searchQuery)) return false;
+                }
+
+                return true;
+            });
+        }
+
+        function handleFilterChange() {
+            const searchInput = document.getElementById('search-input');
+            const clearBtn = document.getElementById('clear-search-btn');
+            if (searchInput.value.trim().length > 0) {
+                clearBtn.classList.remove('hidden');
+            } else {
+                clearBtn.classList.add('hidden');
+            }
+            renderAll();
+        }
+
+        function clearSearch() {
+            document.getElementById('search-input').value = '';
+            document.getElementById('my-duty-select').value = '';
+            handleFilterChange();
+        }
+
+        function setShiftFilter(shift) {
+            currentShiftFilter = shift;
+            document.querySelectorAll('.shift-tab').forEach(btn => {
+                if (btn.dataset.shift === shift) {
+                    btn.className = 'shift-tab px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap transition bg-blue-600 text-white shadow-sm';
+                } else {
+                    btn.className = 'shift-tab px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap transition bg-slate-100 text-slate-700 hover:bg-slate-200';
+                }
+            });
+            renderAll();
+        }
+
+        function populateMyDutyDropdown() {
+            const select = document.getElementById('my-duty-select');
+            const currentVal = select.value;
+            select.innerHTML = '<option value="">👤 ค้นหาเวรของฉัน (เลือกชื่อครู)</option>';
+            duties.forEach(d => {
+                const opt = document.createElement('option');
+                opt.value = d.id;
+                opt.textContent = `${d.name} (${d.time})`;
+                select.appendChild(opt);
+            });
+            if (duties.some(d => d.id === currentVal)) {
+                select.value = currentVal;
+            }
+        }
+
+        function handleMyDutySelect(dutyId) {
+            if (!dutyId) return;
+            // รีเซ็ตตัวกรองเพื่อให้แน่ใจว่าจุดที่เลือกแสดงบนแผนที่แน่นอน
+            currentShiftFilter = 'all';
+            setShiftFilter('all');
+            document.getElementById('building-filter-select').value = 'all';
+            document.getElementById('search-input').value = '';
+            renderAll();
+            selectDuty(dutyId, true);
+        }
+
+        // =========================================================================
+        // 6. การแสดงผลหมุด, Floating Card ลอยบนแผนที่ และรายการด้านข้าง
+        // =========================================================================
+        function getShiftBadgeInfo(shift) {
+            if (shift === 'morning') {
+                return {
+                    label: 'เวรเช้า',
+                    pinBg: 'bg-amber-500',
+                    haloBg: 'bg-amber-400',
+                    badgeClass: 'bg-amber-100 text-amber-800 border-amber-200'
+                };
+            }
+            if (shift === 'lunch') {
+                return {
+                    label: 'พักกลางวัน',
+                    pinBg: 'bg-emerald-600',
+                    haloBg: 'bg-emerald-400',
+                    badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                };
+            }
+            return {
+                label: 'เวรเย็น',
+                pinBg: 'bg-indigo-600',
+                haloBg: 'bg-indigo-400',
+                badgeClass: 'bg-indigo-100 text-indigo-800 border-indigo-200'
+            };
+        }
+
+        function renderAll() {
+            const filtered = getFilteredDuties();
+            renderMapPins(filtered);
+            renderTeacherList(filtered);
+            renderFloatingPopover(filtered);
+            lucide.createIcons();
+        }
+
+        function renderMapPins(filteredDuties) {
+            const pinsLayer = document.getElementById('map-pins-layer');
+            document.getElementById('active-pin-count').textContent = `${filteredDuties.length} จุด`;
+            pinsLayer.innerHTML = '';
+
+            filteredDuties.forEach(duty => {
+                const isSelected = duty.id === selectedDutyId;
+                const info = getShiftBadgeInfo(duty.shift);
+
+                const pinWrapper = document.createElement('div');
+                pinWrapper.style.left = `${duty.x}%`;
+                pinWrapper.style.top = `${duty.y}%`;
+                pinWrapper.className = `absolute -translate-x-1/2 -translate-y-1/2 pointer-events-auto cursor-pointer group ${isSelected ? 'z-30' : 'z-10 hover:z-20'}`;
+                pinWrapper.onclick = (e) => {
+                    e.stopPropagation();
+                    selectDuty(duty.id, false);
+                };
+
+                // วงกระเพื่อมเมื่อถูกเลือก
+                const haloHtml = isSelected
+                    ? `<span class="pin-halo ${info.haloBg}"></span>`
+                    : '';
+
+                // ป้ายชื่อย่อข้างหมุด
+                const shortName = duty.name.replace(/^ครู/, '').split(' ')[0];
+
+                pinWrapper.innerHTML = `
+                    <div class="relative flex flex-col items-center">
+                        ${haloHtml}
+                        <div class="w-8 h-8 rounded-full ${info.pinBg} text-white border-2 border-white shadow-lg flex items-center justify-center transition-transform duration-150 ${isSelected ? 'scale-125 ring-4 ring-white/80' : 'group-hover:scale-110'}">
+                            <i data-lucide="map-pin" class="w-4 h-4"></i>
+                        </div>
+                        <span class="mt-1 px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap shadow-md border ${isSelected ? 'bg-slate-900 text-white border-slate-700' : 'bg-white/95 text-slate-800 border-slate-300 group-hover:bg-slate-900 group-hover:text-white'} transition">
+                            ${shortName}
+                        </span>
+                    </div>
+                `;
+
+                pinsLayer.appendChild(pinWrapper);
+            });
+        }
+
+        function renderFloatingPopover(filteredDuties) {
+            const popoverLayer = document.getElementById('map-popover-layer');
+            popoverLayer.innerHTML = '';
+
+            const duty = filteredDuties.find(d => d.id === selectedDutyId);
+            if (!duty) return;
+
+            const info = getShiftBadgeInfo(duty.shift);
+
+            // คำนวณทิศทางการลอยของ Popover เพื่อไม่ให้หลุดขอบแผนที่
+            const isNearTop = duty.y < 32;
+            const isNearLeft = duty.x < 24;
+            const isNearRight = duty.x > 76;
+
+            let horizontalClass = '-translate-x-1/2';
+            let arrowHorizontalStyle = 'left: 50%; transform: translateX(-50%);';
+            if (isNearLeft) {
+                horizontalClass = '-translate-x-[15%]';
+                arrowHorizontalStyle = 'left: 15%;';
+            } else if (isNearRight) {
+                horizontalClass = '-translate-x-[85%]';
+                arrowHorizontalStyle = 'left: 85%;';
+            }
+
+            const verticalPositionStyle = isNearTop
+                ? `top: calc(${duty.y}% + 28px);`
+                : `bottom: calc(${100 - duty.y}% + 26px);`;
+
+            const card = document.createElement('div');
+            card.style.cssText = `left: ${duty.x}%; ${verticalPositionStyle}`;
+            card.className = `absolute ${horizontalClass} pointer-events-auto w-[310px] sm:w-[340px] floating-popover`;
+            card.onclick = (e) => e.stopPropagation();
+
+            card.innerHTML = `
+                <div class="bg-white/98 backdrop-blur-md rounded-2xl border-2 border-slate-800/15 shadow-2xl overflow-hidden text-slate-800">
+                    <!-- แถบหัวการ์ด -->
+                    <div class="px-4 py-2.5 bg-gradient-to-r from-slate-900 to-slate-800 text-white flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="w-2.5 h-2.5 rounded-full ${info.pinBg} shrink-0"></span>
+                            <span class="font-heading font-semibold text-sm truncate">${duty.name}</span>
+                        </div>
+                        <button onclick="closePopover()" title="ปิดหน้าต่าง" class="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <!-- เนื้อหารายละเอียดจุดยืนเวร -->
+                    <div class="p-4 space-y-2.5 text-xs sm:text-sm">
+                        <!-- จุดที่ต้องยืนเวร -->
+                        <div class="flex items-start gap-2.5 bg-blue-50/90 border border-blue-200 rounded-xl p-2.5">
+                            <i data-lucide="navigation" class="w-4 h-4 text-blue-600 shrink-0 mt-0.5"></i>
+                            <div>
+                                <div class="text-[11px] font-semibold text-blue-600 uppercase tracking-wide">จุดที่ต้องไปยืนเวร (${duty.building})</div>
+                                <div class="font-bold text-slate-900 text-sm">${duty.location}</div>
+                            </div>
+                        </div>
+
+                        <!-- เวลาที่ทำ -->
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 text-slate-700 font-medium">
+                                <i data-lucide="clock" class="w-4 h-4 text-amber-600 shrink-0"></i>
+                                <span>เวลา: <strong>${duty.time}</strong></span>
+                            </div>
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold border ${info.badgeClass}">
+                                ${info.label}
+                            </span>
+                        </div>
+
+                        <!-- หน้าที่ที่ต้องทำ -->
+                        <div class="flex items-start gap-2 text-slate-700 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                            <i data-lucide="clipboard-check" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
+                            <div class="leading-relaxed">
+                                <span class="font-semibold text-slate-900">หน้าที่:</span> ${duty.task}
+                            </div>
+                        </div>
+
+                        <!-- อีเมลและปุ่มจัดการ -->
+                        <div class="pt-1 flex items-center justify-between gap-2 border-t border-slate-100">
+                            <div class="flex items-center gap-1.5 text-xs text-slate-600 truncate">
+                                <i data-lucide="mail" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+                                <span class="truncate">${duty.email}</span>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button onclick="copyEmail('${duty.email}')" title="คัดลอกอีเมล" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition">
+                                    คัดลอกเมล
+                                </button>
+                                <button onclick="openEditDutyModal('${duty.id}')" title="แก้ไขข้อมูล" class="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 transition">
+                                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            popoverLayer.appendChild(card);
+        }
+
+        function renderTeacherList(filteredDuties) {
+            const container = document.getElementById('teacher-list-container');
+            document.getElementById('teacher-list-subtitle').textContent = `แสดง ${filteredDuties.length} จากทั้งหมด ${duties.length} รายการ`;
+            container.innerHTML = '';
+
+            if (filteredDuties.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-12 px-4">
+                        <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="search-x" class="w-6 h-6"></i>
+                        </div>
+                        <p class="font-heading font-semibold text-slate-700">ไม่พบข้อมูลจุดยืนเวรที่ค้นหา</p>
+                        <p class="text-xs text-slate-500 mt-1">ลองเปลี่ยนคำค้นหา หรือกดล้างตัวกรองเพื่อดูรายชื่อทั้งหมด</p>
+                        <button onclick="clearSearch()" class="mt-3 px-3.5 py-1.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition">
+                            แสดงทั้งหมด
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            filteredDuties.forEach(duty => {
+                const isSelected = duty.id === selectedDutyId;
+                const info = getShiftBadgeInfo(duty.shift);
+
+                const card = document.createElement('div');
+                card.id = `teacher-card-${duty.id}`;
+                card.onclick = () => selectDuty(duty.id, true);
+                card.className = `p-3.5 rounded-xl border transition cursor-pointer ${
+                    isSelected
+                        ? 'bg-blue-50/90 border-blue-500 ring-2 ring-blue-500/20 shadow-sm'
+                        : 'bg-white border-slate-200 hover:border-blue-300 hover:shadow-sm'
+                }`;
+
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="w-9 h-9 rounded-full ${info.pinBg} text-white font-heading font-bold text-sm flex items-center justify-center shrink-0 shadow-sm">
+                                ${duty.name.replace(/^ครู/, '').charAt(0)}
+                            </div>
+                            <div class="min-w-0">
+                                <h3 class="font-heading font-semibold text-slate-900 text-sm truncate">${duty.name}</h3>
+                                <p class="text-xs text-slate-500 truncate">${duty.email}</p>
+                            </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${info.badgeClass}">
+                            ${duty.time}
+                        </span>
+                    </div>
+
+                    <div class="mt-2.5 pt-2.5 border-t border-slate-100 space-y-1.5 text-xs">
+                        <div class="flex items-center gap-1.5 text-blue-700 font-semibold">
+                            <i data-lucide="map-pin" class="w-3.5 h-3.5 shrink-0"></i>
+                            <span class="truncate">${duty.location}</span>
+                        </div>
+                        <p class="text-slate-600 line-clamp-2 leading-relaxed">${duty.task}</p>
+                    </div>
+
+                    <div class="mt-2.5 flex items-center justify-between">
+                        <span class="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600">${duty.building}</span>
+                        <div class="flex items-center gap-1" onclick="event.stopPropagation()">
+                            <button onclick="selectDuty('${duty.id}', true)" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold transition">
+                                ดูบนแผนที่
+                            </button>
+                            <button onclick="openEditDutyModal('${duty.id}')" title="แก้ไข" class="p-1 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition">
+                                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button onclick="deleteDuty('${duty.id}')" title="ลบ" class="p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+
+                container.appendChild(card);
+            });
+        }
+
+        function selectDuty(dutyId, scrollToPin = true) {
+            selectedDutyId = dutyId;
+            renderAll();
+
+            // เลื่อนรายการด้านขวาให้ตรงกับการ์ดที่เลือก
+            const listCard = document.getElementById(`teacher-card-${dutyId}`);
+            if (listCard) {
+                listCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+
+            // เลื่อนมุมมองแผนที่ไปยังหมุดที่เลือก
+            if (scrollToPin) {
+                const duty = duties.find(d => d.id === dutyId);
+                if (duty) {
+                    const viewport = document.getElementById('map-viewport');
+                    const canvas = document.getElementById('map-canvas');
+                    const targetX = (canvas.offsetWidth * mapZoom) * (duty.x / 100) - (viewport.clientWidth / 2);
+                    const targetY = (canvas.offsetHeight * mapZoom) * (duty.y / 100) - (viewport.clientHeight / 2);
+                    viewport.scrollTo({
+                        left: Math.max(0, targetX),
+                        top: Math.max(0, targetY),
+                        behavior: 'smooth'
+                    });
+                }
+            }
+        }
+
+        function closePopover() {
+            selectedDutyId = null;
+            renderAll();
+        }
+
+        // =========================================================================
+        // 7. การควบคุมการซูมแผนที่และโหมดปักหมุด
+        // =========================================================================
+        function zoomMap(delta) {
+            mapZoom = Math.max(0.7, Math.min(2.2, Number((mapZoom + delta).toFixed(2))));
+            const canvas = document.getElementById('map-canvas');
+            canvas.style.transform = `scale(${mapZoom})`;
+            document.getElementById('zoom-level-label').textContent = `${Math.round(mapZoom * 100)}%`;
+        }
+
+        function resetMapView() {
+            mapZoom = 1;
+            const canvas = document.getElementById('map-canvas');
+            canvas.style.transform = 'scale(1)';
+            document.getElementById('zoom-level-label').textContent = '100%';
+            document.getElementById('map-viewport').scrollTo({ left: 0, top: 0, behavior: 'smooth' });
+        }
+
+        function toggleCalibrationMode() {
+            isCalibrationMode = !isCalibrationMode;
+            const banner = document.getElementById('calibration-banner');
+            const btnText = document.getElementById('calibrate-btn-text');
+            const canvas = document.getElementById('map-canvas');
+
+            if (isCalibrationMode) {
+                banner.classList.remove('hidden');
+                btnText.textContent = 'กำลังปักหมุด (คลิกบนแผนที่)';
+                canvas.classList.add('cursor-crosshair');
+                showToast('เปิดโหมดปักหมุดแล้ว คลิกตำแหน่งบนแผนที่เพื่อเพิ่มหรือย้ายจุดยืนเวร', 'info');
+            } else {
+                banner.classList.add('hidden');
+                btnText.textContent = 'คลิกปักหมุดบนแผนที่';
+                canvas.classList.remove('cursor-crosshair');
+            }
+        }
+
+        function handleMapClick(event) {
+            if (!isCalibrationMode) return;
+
+            const canvas = document.getElementById('map-canvas');
+            const rect = canvas.getBoundingClientRect();
+            const clickX = ((event.clientX - rect.left) / rect.width) * 100;
+            const clickY = ((event.clientY - rect.top) / rect.height) * 100;
+
+            const roundedX = Number(Math.max(1, Math.min(99, clickX)).toFixed(1));
+            const roundedY = Number(Math.max(1, Math.min(99, clickY)).toFixed(1));
+
+            // หากมีรายการที่กำลังเลือกอยู่ ให้ย้ายหมุดนั้นมาที่ตำแหน่งที่คลิกทันที
+            if (selectedDutyId) {
+                const idx = duties.findIndex(d => d.id === selectedDutyId);
+                if (idx !== -1) {
+                    duties[idx].x = roundedX;
+                    duties[idx].y = roundedY;
+                    saveDutiesToStorage();
+                    renderAll();
+                    showToast(`อัปเดตตำแหน่งของ "${duties[idx].name}" เรียบร้อยแล้ว`, 'success');
+                    return;
+                }
+            }
+
+            // หากไม่ได้เลือกหมุดใดอยู่ ให้เปิดหน้าต่างเพิ่มจุดยืนเวรใหม่ ณ พิกัดที่คลิก
+            openAddDutyModal(roundedX, roundedY);
+        }
+
+        // =========================================================================
+        // 8. อัปโหลดรูปภาพผังโรงเรียนสำรอง
+        // =========================================================================
+        function handleMapUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const dataUrl = e.target.result;
+                applyCustomMapImage(dataUrl);
+                try {
+                    localStorage.setItem('teacher_duty_custom_map', dataUrl);
+                } catch (err) {
+                    // กรณีไฟล์ใหญ่เกินโควต้า LocalStorage จะแสดงผลในเซสชันปัจจุบันได้ปกติ
+                }
+                showToast('อัปโหลดภาพแผนที่โรงเรียนเรียบร้อยแล้ว', 'success');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function applyCustomMapImage(dataUrl) {
+            const imgEl = document.getElementById('custom-uploaded-map');
+            const svgEl = document.getElementById('default-school-svg');
+            const resetBtn = document.getElementById('btn-reset-svg-map');
+
+            imgEl.src = dataUrl;
+            imgEl.classList.remove('hidden');
+            svgEl.classList.add('hidden');
+            resetBtn.classList.remove('hidden');
+        }
+
+        function resetToVectorMap() {
+            localStorage.removeItem('teacher_duty_custom_map');
+            document.getElementById('custom-uploaded-map').classList.add('hidden');
+            document.getElementById('default-school-svg').classList.remove('hidden');
+            document.getElementById('btn-reset-svg-map').classList.add('hidden');
+            showToast('สลับกลับมาใช้ผังอาคาร Vector ความละเอียดสูงแล้ว', 'info');
+        }
+
+        // =========================================================================
+        // 9. ระบบนำเข้าข้อมูลจาก Google Sheet / CSV และส่งออก CSV
+        // =========================================================================
+        function openImportModal() {
+            document.getElementById('import-modal').classList.remove('hidden');
+        }
+
+        function closeImportModal() {
+            document.getElementById('import-modal').classList.add('hidden');
+        }
+
+        function switchImportTab(tabName) {
+            activeImportTab = tabName;
+            ['paste', 'file', 'url'].forEach(t => {
+                const btn = document.getElementById(`tab-${t}-btn`);
+                const panel = document.getElementById(`import-panel-${t}`);
+                if (t === tabName) {
+                    btn.className = 'pb-2.5 border-b-2 border-emerald-600 text-emerald-700 font-semibold';
+                    panel.classList.remove('hidden');
+                } else {
+                    btn.className = 'pb-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-700';
+                    panel.classList.add('hidden');
+                }
+            });
+        }
+
+        function fillSampleSheetText() {
+            document.getElementById('paste-sheet-textarea').value =
+`ชื่อครู\tอีเมล\tหน้าที่ที่ต้องทำ\tเวลาที่ทำ\tจุดที่ต้องไปยืนเวร
+ครูสมชาย ใจดี\tsomchai@school.ac.th\tดูแลความเรียบร้อยแถวหน้าเสาธงและตรวจเครื่องแต่งกาย\t07:00 - 08:00\tAssembly Area
+ครูวิภาดา รักชาติ\twipada@school.ac.th\tดูแลความปลอดภัยนักเรียนบริเวณทางขึ้นอาคาร M ชั้น 2\t07:15 - 08:00\tM206
+ครูประเสริฐ ก้าวหน้า\tprasert@school.ac.th\tดูแลความเรียบร้อยช่วงพักกลางวันบริเวณร้านค้าสวัสดิการ\t11:30 - 13:00\tTUCK SHOP
+ครูสุนิสา แสงทอง\tsunisa@school.ac.th\tดูแลนักเรียนระดับประถมช่วงพักกลางวัน\t11:30 - 13:00\tPrimary Lab
+ครูมานพ ชัยชนะ\tmanop@school.ac.th\tอำนวยความสะดวกการจราจรผู้ปกครองรับนักเรียนกลับบ้าน\t15:30 - 16:30\tCar Park`;
+        }
+
+        function handleCSVFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                document.getElementById('paste-sheet-textarea').value = e.target.result;
+                switchImportTab('paste');
+                showToast('อ่านไฟล์ CSV สำเร็จ กด "นำเข้าข้อมูลลงแผนที่" เพื่อยืนยัน', 'info');
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+
+        async function processImport() {
+            const mode = document.querySelector('input[name="import-mode"]:checked').value;
+            let rawText = '';
+
+            if (activeImportTab === 'url') {
+                const url = document.getElementById('google-sheet-url-input').value.trim();
+                if (!url) {
+                    showToast('กรุณาวางลิงก์ Google Sheet CSV URL ก่อน', 'error');
+                    return;
+                }
+                try {
+                    showToast('กำลังดึงข้อมูลจาก Google Sheet...', 'info');
+                    const res = await fetch(url);
+                    if (!res.ok) throw new Error('ไม่สามารถเข้าถึงลิงก์ได้');
+                    rawText = await res.text();
+                } catch (err) {
+                    showToast('ดึงข้อมูลจากลิงก์ไม่สำเร็จ กรุณาตรวจสอบการตั้งค่า Publish to web หรือใช้วิธี Copy-Paste', 'error');
+                    return;
+                }
+            } else {
+                rawText = document.getElementById('paste-sheet-textarea').value.trim();
+            }
+
+            if (!rawText) {
+                showToast('ไม่พบข้อมูลสำหรับนำเข้า กรุณาวางข้อมูลหรือเลือกไฟล์', 'error');
+                return;
+            }
+
+            const parsedRecords = parseSheetData(rawText);
+            if (parsedRecords.length === 0) {
+                showToast('รูปแบบข้อมูลไม่ถูกต้อง กรุณาตรวจสอบคอลัมน์ในตาราง', 'error');
+                return;
+            }
+
+            if (mode === 'replace') {
+                duties = parsedRecords;
+            } else {
+                duties = [...duties, ...parsedRecords];
+            }
+
+            saveDutiesToStorage();
+            populateMyDutyDropdown();
+            selectedDutyId = duties[0]?.id || null;
+            renderAll();
+            closeImportModal();
+            showToast(`นำเข้าข้อมูลจุดยืนเวรสำเร็จจำนวน ${parsedRecords.length} รายการ!`, 'success');
+        }
+
+        function parseSheetData(text) {
+            const lines = text.split(/\r?\n/).filter(line => line.trim().length > 0);
+            if (lines.length === 0) return [];
+
+            // ตรวจสอบตัวคั่น (Tab จาก Google Sheet Copy-Paste หรือ Comma จาก CSV)
+            const delimiter = lines[0].includes('\t') ? '\t' : ',';
+
+            const parseLine = (line) => {
+                if (delimiter === '\t') return line.split('\t').map(c => c.trim());
+                // รองรับ CSV ที่มีเครื่องหมายคำพูดครอบข้อความที่มีลูกน้ำ
+                const result = [];
+                let current = '';
+                let inQuotes = false;
+                for (let i = 0; i < line.length; i++) {
+                    const ch = line[i];
+                    if (ch === '"') {
+                        inQuotes = !inQuotes;
+                    } else if (ch === ',' && !inQuotes) {
+                        result.push(current.trim());
+                        current = '';
+                    } else {
+                        current += ch;
+                    }
+                }
+                result.push(current.trim());
+                return result;
+            };
+
+            const firstRow = parseLine(lines[0]);
+            const isHeader = firstRow.some(col =>
+                col.includes('ชื่อ') || col.toLowerCase().includes('name') || col.includes('อีเมล') || col.includes('หน้าที่')
+            );
+
+            const startIdx = isHeader ? 1 : 0;
+            const imported = [];
+
+            for (let i = startIdx; i < lines.length; i++) {
+                const cols = parseLine(lines[i]);
+                if (cols.length < 2 || !cols[0]) continue;
+
+                const name = cols[0] || 'ไม่ระบุชื่อครู';
+                const email = cols[1] || 'teacher@school.ac.th';
+                const task = cols[2] || 'ปฏิบัติหน้าที่ดูแลความเรียบร้อย';
+                const time = cols[3] || '07:00 - 08:00';
+                const location = cols[4] || 'Assembly Area';
+
+                const matched = matchLocationToCoordinates(location);
+                const shift = detectShiftFromTime(time);
+
+                imported.push({
+                    id: `duty-${Date.now()}-${i}`,
+                    name,
+                    email,
+                    task,
+                    time,
+                    shift,
+                    location,
+                    building: matched.building,
+                    x: matched.x,
+                    y: matched.y
+                });
+            }
+
+            return imported;
+        }
+
+        function exportCSV() {
+            const headers = ['ชื่อครู', 'อีเมล', 'หน้าที่ที่ต้องทำ', 'เวลาที่ทำ', 'จุดที่ต้องไปยืนเวร', 'อาคาร', 'พิกัดX', 'พิกัดY'];
+            const rows = duties.map(d => [
+                `"${d.name.replace(/"/g, '""')}"`,
+                `"${d.email.replace(/"/g, '""')}"`,
+                `"${d.task.replace(/"/g, '""')}"`,
+                `"${d.time.replace(/"/g, '""')}"`,
+                `"${d.location.replace(/"/g, '""')}"`,
+                `"${d.building}"`,
+                d.x,
+                d.y
+            ].join(','));
+
+            const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `teacher-duty-schedule-${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('ส่งออกไฟล์ CSV เรียบร้อยแล้ว สามารถนำไปเปิดใน Google Sheets ได้ทันที', 'success');
+        }
+
+        // =========================================================================
+        // 10. เพิ่ม / แก้ไข / ลบ รายการเวรครู (CRUD)
+        // =========================================================================
+        function openAddDutyModal(x = 50.9, y = 38.8) {
+            document.getElementById('duty-modal-title').textContent = 'เพิ่มจุดยืนเวรครูใหม่';
+            document.getElementById('form-duty-id').value = '';
+            document.getElementById('form-teacher-name').value = '';
+            document.getElementById('form-teacher-email').value = '';
+            document.getElementById('form-duty-task').value = '';
+            document.getElementById('form-duty-time').value = '07:00 - 08:00';
+            document.getElementById('form-duty-shift').value = 'morning';
+            document.getElementById('form-duty-location').value = '';
+            document.getElementById('form-duty-building').value = 'ACTIVITY';
+            document.getElementById('form-coord-x').value = x;
+            document.getElementById('form-coord-y').value = y;
+            document.getElementById('duty-form-modal').classList.remove('hidden');
+        }
+
+        function openEditDutyModal(dutyId) {
+            const duty = duties.find(d => d.id === dutyId);
+            if (!duty) return;
+
+            document.getElementById('duty-modal-title').textContent = 'แก้ไขข้อมูลจุดยืนเวรครู';
+            document.getElementById('form-duty-id').value = duty.id;
+            document.getElementById('form-teacher-name').value = duty.name;
+            document.getElementById('form-teacher-email').value = duty.email;
+            document.getElementById('form-duty-task').value = duty.task;
+            document.getElementById('form-duty-time').value = duty.time;
+            document.getElementById('form-duty-shift').value = duty.shift;
+            document.getElementById('form-duty-location').value = duty.location;
+            document.getElementById('form-duty-building').value = duty.building;
+            document.getElementById('form-coord-x').value = duty.x;
+            document.getElementById('form-coord-y').value = duty.y;
+            document.getElementById('duty-form-modal').classList.remove('hidden');
+        }
+
+        function closeDutyFormModal() {
+            document.getElementById('duty-form-modal').classList.add('hidden');
+        }
+
+        function saveDutyForm(event) {
+            event.preventDefault();
+            const id = document.getElementById('form-duty-id').value;
+            const name = document.getElementById('form-teacher-name').value.trim();
+            const email = document.getElementById('form-teacher-email').value.trim();
+            const task = document.getElementById('form-duty-task').value.trim();
+            const time = document.getElementById('form-duty-time').value.trim();
+            const shift = document.getElementById('form-duty-shift').value;
+            const location = document.getElementById('form-duty-location').value.trim();
+            const building = document.getElementById('form-duty-building').value;
+            const x = parseFloat(document.getElementById('form-coord-x').value);
+            const y = parseFloat(document.getElementById('form-coord-y').value);
+
+            if (id) {
+                const idx = duties.findIndex(d => d.id === id);
+                if (idx !== -1) {
+                    duties[idx] = { ...duties[idx], name, email, task, time, shift, location, building, x, y };
+                    selectedDutyId = id;
+                    showToast('บันทึกการแก้ไขเรียบร้อยแล้ว', 'success');
+                }
+            } else {
+                const newId = `duty-${Date.now()}`;
+                duties.unshift({ id: newId, name, email, task, time, shift, location, building, x, y });
+                selectedDutyId = newId;
+                showToast('เพิ่มจุดยืนเวรครูใหม่เรียบร้อยแล้ว', 'success');
+            }
+
+            saveDutiesToStorage();
+            populateMyDutyDropdown();
+            closeDutyFormModal();
+            renderAll();
+        }
+
+        function deleteDuty(dutyId) {
+            const duty = duties.find(d => d.id === dutyId);
+            if (!duty) return;
+            duties = duties.filter(d => d.id !== dutyId);
+            if (selectedDutyId === dutyId) selectedDutyId = null;
+            saveDutiesToStorage();
+            populateMyDutyDropdown();
+            renderAll();
+            showToast(`ลบรายการของ "${duty.name}" ออกแล้ว`, 'info');
+        }
+
+        // =========================================================================
+        // 11. ฟังก์ชันเสริม (Copy Email & Toast Notification)
+        // =========================================================================
+        function copyEmail(email) {
+            const tempInput = document.createElement('input');
+            tempInput.value = email;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            showToast(`คัดลอกอีเมล ${email} เรียบร้อยแล้ว`, 'success');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+
+            const colors = {
+                success: 'bg-emerald-600 text-white border-emerald-700',
+                error: 'bg-red-600 text-white border-red-700',
+                info: 'bg-slate-900 text-white border-slate-700'
+            };
+
+            toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-medium flex items-center gap-2.5 transition-all duration-300 ${colors[type] || colors.info}`;
+            toast.innerHTML = `<span>${message}</span>`;
+
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(8px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3400);
+        }
+
+        // เริ่มต้นการทำงานเมื่อโหลดหน้าเว็บเสร็จสมบูรณ์
+        window.onload = initApp;
+    </script>
+</body>
+</html>
