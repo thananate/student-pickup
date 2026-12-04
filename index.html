@@ -41,7 +41,11 @@
 <div class="container">
   <div class="card">
     <h2>Student Pickup System</h2>
-    <p id="loadingMsg" style="text-align: center; color: #1a73e8; font-size: 14px;">Loading database...</p>
+    
+    <div id="loadingBox" style="text-align: center;">
+      <p id="loadingMsg" style="color: #1a73e8; font-size: 14px;">Loading database...</p>
+      <button id="retryBtn" style="display: none; width: auto; padding: 8px 20px; font-size: 14px; margin: 10px auto;" onclick="location.reload()">🔄 Retry Connection</button>
+    </div>
 
     <!-- ส่วนที่ 1: หน้าจอ Login -->
     <div id="loginSection" style="display: none;">
@@ -95,7 +99,6 @@
         </div>
       </div>
 
-      <!-- แถบแจ้งเวลาเปิด-ปิดรับคิว -->
       <div id="serviceHoursBanner" class="time-banner"></div>
       
       <p style="font-size: 14px; color: #666; margin-bottom: 12px;">Select your child to request pickup:</p>
@@ -125,11 +128,9 @@
 
   const SHEET_ID = "1LXna7EyJxCEjpFdfTFdw9uFuheXM_2_opPUX_QaigdY";
 
-  // ==========================================
   // ตั้งค่าช่วงเวลารับคิว (รูปแบบ 24 ชั่วโมง HH:MM)
-  // ==========================================
-  const OPEN_TIME = "0:00";   // เวลาเริ่มเปิดให้กดรับคิว
-  const CLOSE_TIME = "19:30";  // เวลาปิดรับคิว
+  const OPEN_TIME = "14:30";
+  const CLOSE_TIME = "17:30";
 
   const COOLDOWN_TIME = 10 * 60 * 1000;
   const SCHOOL_LAT = 13.7221873;
@@ -138,8 +139,18 @@
 
   let ALL_RECORDS = [];
   let CUSTOM_PASSWORDS = {};
+  let sheetLoaded = false;
 
-  // ฟังก์ชันตรวจสอบว่าตอนนี้อยู่ในช่วงเวลาเปิดรับคิวหรือไม่
+  // ตัวจับเวลาหากโหลด Google Sheets เกิน 8 วินาทีให้แจ้งเตือน
+  const loadTimeout = setTimeout(() => {
+    if (!sheetLoaded) {
+      const loadingMsg = document.getElementById('loadingMsg');
+      loadingMsg.style.color = '#d93025';
+      loadingMsg.innerHTML = 'Connection timeout.<br><small>Please turn off VPN or check Google Sheet "Anyone with the link" permission.</small>';
+      document.getElementById('retryBtn').style.display = 'block';
+    }
+  }, 8000);
+
   function isWithinServiceHours() {
     const now = new Date();
     const currentMinutes = now.getHours() * 60 + now.getMinutes();
@@ -175,7 +186,9 @@
   });
 
   window.handleSheetData = function(json) {
-    const loadingMsg = document.getElementById('loadingMsg');
+    sheetLoaded = true;
+    clearTimeout(loadTimeout);
+    const loadingBox = document.getElementById('loadingBox');
 
     try {
       const rows = json.table.rows;
@@ -198,22 +211,26 @@
 
       customPassRef.once('value', (snap) => {
         CUSTOM_PASSWORDS = snap.val() || {};
-        loadingMsg.style.display = 'none';
+        loadingBox.style.display = 'none';
         checkSavedSession();
       });
     } catch (error) {
+      const loadingMsg = document.getElementById('loadingMsg');
       loadingMsg.style.color = '#d93025';
-      loadingMsg.innerText = 'Error loading database.';
+      loadingMsg.innerText = 'Error reading database.';
+      document.getElementById('retryBtn').style.display = 'block';
     }
   };
 
   function loadStudentsViaJSONP() {
     const script = document.createElement('script');
-    script.src = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=responseHandler:handleSheetData`;
+    script.src = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=responseHandler:handleSheetData&_=${Date.now()}`;
     script.onerror = function() {
+      clearTimeout(loadTimeout);
       const loadingMsg = document.getElementById('loadingMsg');
       loadingMsg.style.color = '#d93025';
-      loadingMsg.innerText = 'Cannot connect to Google Sheets.';
+      loadingMsg.innerHTML = 'Cannot connect to Google Sheets.<br><small>Please check your internet or disable VPN.</small>';
+      document.getElementById('retryBtn').style.display = 'block';
     };
     document.body.appendChild(script);
   }
@@ -373,7 +390,6 @@
     document.getElementById('welcomePhone').innerText = `Parent: ${phone}`;
 
     updateServiceHoursBanner();
-    // อัปเดตสถานะเวลาทุกๆ 30 วินาทีเผื่อเปิดหน้าเว็บค้างไว้
     setInterval(updateServiceHoursBanner, 30000);
 
     const listDiv = document.getElementById('myChildrenList');
@@ -407,7 +423,6 @@
   function requestPickup(studentName, studentYear, btnId) {
     updateServiceHoursBanner();
 
-    // 1. ตรวจสอบเวลาก่อนเป็นอันดับแรก
     if (!isWithinServiceHours()) {
       alert(`Pickup queue is currently closed.\nService hours: ${OPEN_TIME} - ${CLOSE_TIME}`);
       return;
