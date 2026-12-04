@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IPS Smart Portal</title>
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Inter & Noto Sans Thai Fonts for crisp bilingual typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans Thai', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-[#f8fafc] text-slate-900 font-sans antialiased min-h-screen flex flex-col justify-between selection:bg-blue-100 selection:text-blue-900">
+
+  <!-- Main Centered Content -->
+  <main class="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-10 sm:py-14">
+    <div class="w-full max-w-[920px] mx-auto">
+
+      <!-- 1. Top Header (Centered, Clean) -->
+      <header class="text-center mb-10 sm:mb-12">
+        <!-- Sleek School Emblem -->
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-slate-800 via-slate-900 to-blue-950 text-white shadow-md shadow-slate-900/15 mb-4 ring-4 ring-white">
+          <svg class="w-7 h-7 text-blue-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3L2 8.5l10 5.5 8.5-4.68V16M6 12.5v4.2L12 20l6-3.3v-4.2" />
+          </svg>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+          IPS Smart Portal
+        </h1>
+        <p class="mt-1.5 text-sm sm:text-base text-slate-500 font-normal">
+          Select a service to continue
+        </p>
+      </header>
+
+      <!-- 2. Main 2x2 Thematic Launcher Grid -->
+      <section aria-label="School Services" class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+
+        <!-- =========================================================
+             CARD 1: STUDENT PICKUP (Blue Theme + Route Pattern + Car/Pin SVG)
+             ========================================================= -->
+        <a href="./pickup/index.html"
+           data-module-name="Student Pickup (รับ-ส่งนักเรียน)"
+           class="launcher-link group relative overflow-hidden flex flex-col justify-between min-h-[168px] sm:min-h-[184px] p-6 sm:p-7 rounded-2xl bg-gradient-to-br from-white via-blue-50/40 to-blue-100/60 border border-blue-200/80 shadow-[0_2px_6px_rgba(37,99,235,0.04)] hover:shadow-[0_16px_32px_-10px_rgba(37,99,235,0.18)] hover:border-blue-300 hover:-translate-y-0.5 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500/40">
+
+          <!-- Subtle Route / Road Dashed SVG Pattern -->
+          <svg class="absolute inset-0 w-full h-full opacity-[0.45] pointer-events-none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <pattern id="pattern-route" width="60" height="60" patternUnits="userSpaceOnUse">
+                <path d="M-10 30 Q 15 10, 30 30 T 70 30" fill="none" stroke="#93c5fd" stroke-width="1.2" stroke-dasharray="4 4" />
+                <circle cx="30" cy="30" r="2" fill="#60a5fa" opacity="0.6" />
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="url(#pattern-route)" />
+          </svg>
+
+          <!-- Large Tilted Custom SVG Watermark: Sleek School Car & Map Location Pin -->
+          <svg class="absolute -right-4 -bottom-4 w-36 h-36 sm:w-40 sm:h-40 text-blue-600/[0.11] group-hover:text-blue-600/[0.18] group-hover:scale-105 group-hover:-rotate-3 transition-all duration-300 pointer-events-none"
+               viewBox="0 0 160 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <!-- Map Location Pin -->
+            <path d="M114 22C99.64 22 88 33.42 88 47.5C88 65.8 114 88 114 88C114 88 140 65.8 140 47.5C140 33.42 128.36 22 114 22ZM114 56C109.03 56 105 51.97 105 47C105 42.03 109.03 38 114 38C118.97 38 123 42.03 123 47C123 51.97 118.97 56 114 56Z" fill="currentColor"/>
+            <!-- Sleek Car Silhouette -->
+            <path d="M24 108L33 83C35.2 77 40.8 73 47.2 73H84.8C91.2 73 96.8 77 99 83L108 108H113C117.4 108 121 111.6 121 116V129C121 131.8 118.8 134 116 134H110C110 140.6 104.6 146 98 146C91.4 146 86 140.6 86 134H46C46 140.6 40.6 146 34 146C27.4 146 22 140.6 22 134H16C13.2 134 11 131.8 11 129V116C11 111.6 14.6 108 19 108H24ZM42 84L36.5 100H95.5L90 84H42ZM34 137C36.8 137 39 134.8 39 132C39 129.2 36.8 127 34 127C31.2 127 29 129.2 29 132C29 134.8 31.2 137 34 137ZM98 137C100.8 137 103 134.8 103 132C103 129.2 100.8 127 98 127C95.2 127 93 129.2 93 132C93 134.8 95.2 137 98 137Z" fill="currentColor"/>
+          </svg>
+
+          <!-- Foreground Content -->
+          <div class="relative z-10 flex items-start justify-between gap-4">
+            <div class="w-12 h-12 rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-600/25 flex items-center justify-center shrink-0">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 17h14M6 17a2 2 0 11-4 0 2 2 0 014 0zm16 0a2 2 0 11-4 0 2 2 0 014 0zM3 13l1.5-5A2 2 0 016.4 6.5h11.2a2 2 0 011.9 1.5L21 13m-18 0h18v4H3v-4z" />
+              </svg>
+            </div>
+            <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/80 border border-blue-200/70 text-blue-600 group-hover:bg-blue-600 group-hover:text-white group-hover:translate-x-0.5 transition-all duration-200" aria-hidden="true">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+            </span>
+          </div>
+
+          <div class="relative z-10 mt-5 pr-16">
+            <h2 class="text-lg font-bold text-slate-900 group-hover:text-blue-700 transition-colors">
+              Student Pickup
+            </h2>
+            <p class="text-xs font-medium text-blue-700/80 mt-0.5">
+              ระบบเรียกรับนักเรียนกลับบ้าน
+            </p>
+            <p class="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
+              Request student pickup and dismissal queue
+            </p>
+          </div>
+        </a>
+
+        <!-- =========================================================
+             CARD 2: LOST & FOUND (Amber Theme + Search Dot Grid + Magnifier/Bag SVG)
+             ========================================================= -->
+        <a href="./lost-found/index.html"
+           data-module-name="Lost & Found (แจ้งของหาย-เก็บได้)"
+           class="launcher-link group relative overflow-hidden flex flex-col justify-between min-h-[168px] sm:min-h-[184px] p-6 sm:p-7 rounded-2xl bg-gradient-to-br from-white via-amber-50/45 to-orange-100/60 border border-amber-200/80 shadow-[0_2px_6px_rgba(217,119,6,0.04)] hover:shadow-[0_16px_32px_-10px_rgba(217,119,6,0.18)] hover:border-amber-300 hover:-translate-y-0.5 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-amber-500/40">
+
+          <!-- Subtle Search-Grid Dot Pattern -->
+          <svg class="absolute inset-0 w-full h-full opacity-[0.5] pointer-events-none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <pattern id="pattern-dots" width="20" height="20" patternUnits="userSpaceOnUse">
+                <circle cx="3" cy="3" r="1.3" fill="#fbbf24" />
+                <circle cx="13" cy="13" r="0.8" fill="#f59e0b" opacity="0.5" />
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="url(#pattern-dots)" />
+          </svg>
+
+          <!-- Large Tilted Custom SVG Watermark: Magnifying Glass & School Backpack/Tag -->
+          <svg class="absolute -right-4 -bottom-4 w-36 h-36 sm:w-40 sm:h-40 text-amber-600/[0.12] group-hover:text-amber-600/[0.19] group-hover:scale-105 group-hover:rotate-3 transition-all duration-300 pointer-events-none"
+               viewBox="0 0 160 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <!-- School Backpack -->
+            <path d="M52 44C52 34.06 60.06 26 70 26H82C91.94 26 100 34.06 100 44V49C111.05 51.3 119 61.1 119 72.8V122C119 130.84 111.84 138 103 138H49C40.16 138 33 130.84 33 122V72.8C33 61.1 40.95 51.3 52 49V44ZM62 44V48H90V44C90 39.58 86.42 36 82 36H70C65.58 36 62 39.58 62 44ZM53 94V120H99V94C99 89.58 95.42 86 91 86H61C56.58 86 53 89.58 53 94Z" fill="currentColor"/>
+            <!-- Overlapping Magnifying Glass -->
+            <circle cx="112" cy="108" r="24" fill="#fffbeb" stroke="currentColor" stroke-width="8"/>
+            <path d="M130 126L146 142" stroke="currentColor" stroke-width="10" stroke-linecap="round"/>
+          </svg>
+
+          <!-- Foreground Content -->
+          <div class="relative z-10 flex items-start justify-between gap-4">
+            <div class="w-12 h-12 rounded-xl bg-amber-500 text-white shadow-sm shadow-amber-500/25 flex items-center justify-center shrink-0">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 100-15 7.5 7.5 0 000 15z" />
+              </svg>
+            </div>
+            <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/80 border border-amber-200/70 text-amber-600 group-hover:bg-amber-500 group-hover:text-white group-hover:translate-x-0.5 transition-all duration-200" aria-hidden="true">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+            </span>
+          </div>
+
+          <div class="relative z-10 mt-5 pr-16">
+            <h2 class="text-lg font-bold text-slate-900 group-hover:text-amber-700 transition-colors">
+              Lost &amp; Found
+            </h2>
+            <p class="text-xs font-medium text-amber-700/80 mt-0.5">
+              ระบบแจ้งของหายและตรวจสอบของเก็บได้
+            </p>
+            <p class="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
+              Report lost items or browse found belongings
+            </p>
+          </div>
+        </a>
+
+        <!-- =========================================================
+             CARD 3: ASSET & LAB SYSTEM (Emerald Theme + Hex/Blueprint Grid + Flask/QR SVG)
+             ========================================================= -->
+        <a href="./asset/index.html"
+           data-module-name="Asset & Lab System (ยืม-คืนอุปกรณ์แล็บ/ครุภัณฑ์)"
+           class="launcher-link group relative overflow-hidden flex flex-col justify-between min-h-[168px] sm:min-h-[184px] p-6 sm:p-7 rounded-2xl bg-gradient-to-br from-white via-emerald-50/45 to-teal-100/60 border border-emerald-200/80 shadow-[0_2px_6px_rgba(5,150,105,0.04)] hover:shadow-[0_16px_32px_-10px_rgba(5,150,105,0.18)] hover:border-emerald-300 hover:-translate-y-0.5 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/40">
+
+          <!-- Subtle Scientific Hexagonal / Blueprint Grid Pattern -->
+          <svg class="absolute inset-0 w-full h-full opacity-[0.42] pointer-events-none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <pattern id="pattern-hex" width="44" height="38" patternUnits="userSpaceOnUse">
+                <path d="M11 0 L33 0 L44 19 L33 38 L11 38 L0 19 Z" fill="none" stroke="#6ee7b7" stroke-width="1" />
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="url(#pattern-hex)" />
+          </svg>
+
+          <!-- Large Tilted Custom SVG Watermark: Laboratory Flask & QR Scan Frame -->
+          <svg class="absolute -right-4 -bottom-4 w-36 h-36 sm:w-40 sm:h-40 text-emerald-600/[0.12] group-hover:text-emerald-600/[0.19] group-hover:scale-105 group-hover:-rotate-3 transition-all duration-300 pointer-events-none"
+               viewBox="0 0 160 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <!-- QR Frame Corners (Top Right) -->
+            <path d="M98 28H112M98 28V42M138 28H124M138 28V42M98 68H112M98 68V54M138 68H124M138 68V54" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+            <rect x="108" y="38" width="8" height="8" rx="1.5" fill="currentColor"/>
+            <rect x="120" y="38" width="8" height="8" rx="1.5" fill="currentColor"/>
+            <rect x="108" y="50" width="8" height="8" rx="1.5" fill="currentColor"/>
+            <rect x="120" y="50" width="8" height="8" rx="1.5" fill="currentColor"/>
+            <!-- Erlenmeyer Laboratory Flask -->
+            <path d="M56 36H84M63 36V64L36 116C32.5 122.7 37.4 131 45 131H95C102.6 131 107.5 122.7 104 116L77 64V36" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M47 104H93L101 120C102.5 123 100.3 126 97 126H43C39.7 126 37.5 123 39 120L47 104Z" fill="currentColor"/>
+            <circle cx="64" cy="90" r="4" fill="currentColor"/>
+            <circle cx="75" cy="78" r="3" fill="currentColor"/>
+          </svg>
+
+          <!-- Foreground Content -->
+          <div class="relative z-10 flex items-start justify-between gap-4">
+            <div class="w-12 h-12 rounded-xl bg-emerald-600 text-white shadow-sm shadow-emerald-600/25 flex items-center justify-center shrink-0">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 3.104v5.714a2.25 2.25 0 01-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 014.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0112 15a9.065 9.065 0 00-6.23-.693L5 14.5m14.8.8l1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0112 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5" />
+              </svg>
+            </div>
+            <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/80 border border-emerald-200/70 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white group-hover:translate-x-0.5 transition-all duration-200" aria-hidden="true">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+            </span>
+          </div>
+
+          <div class="relative z-10 mt-5 pr-16">
+            <h2 class="text-lg font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
+              Asset &amp; Lab System
+            </h2>
+            <p class="text-xs font-medium text-emerald-700/80 mt-0.5">
+              ระบบยืม-คืนอุปกรณ์แล็บและครุภัณฑ์
+            </p>
+            <p class="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
+              Borrow and return lab equipment &amp; school assets
+            </p>
+          </div>
+        </a>
+
+        <!-- =========================================================
+             CARD 4: SPORT DAY LIVE (Crimson/Coral Theme + Track Curves + Trophy/Stopwatch SVG)
+             ========================================================= -->
+        <a href="./sport-day/index.html"
+           data-module-name="Sport Day Live (กีฬาสีและคะแนนสด)"
+           class="launcher-link group relative overflow-hidden flex flex-col justify-between min-h-[168px] sm:min-h-[184px] p-6 sm:p-7 rounded-2xl bg-gradient-to-br from-white via-rose-50/45 to-red-100/60 border border-rose-200/80 shadow-[0_2px_6px_rgba(225,29,72,0.04)] hover:shadow-[0_16px_32px_-10px_rgba(225,29,72,0.18)] hover:border-rose-300 hover:-translate-y-0.5 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-rose-500/40">
+
+          <!-- Subtle Athletics Track Lane Curves SVG Pattern -->
+          <svg class="absolute inset-0 w-full h-full opacity-[0.45] pointer-events-none" viewBox="0 0 400 200" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M-20 180 C 120 180, 260 110, 420 20" fill="none" stroke="#fda4af" stroke-width="1.5" />
+            <path d="M-20 195 C 130 195, 275 125, 420 40" fill="none" stroke="#fda4af" stroke-width="1.5" />
+            <path d="M-20 210 C 140 210, 290 140, 420 60" fill="none" stroke="#fda4af" stroke-width="1.5" />
+          </svg>
+
+          <!-- Large Tilted Custom SVG Watermark: Championship Trophy & Stopwatch -->
+          <svg class="absolute -right-4 -bottom-4 w-36 h-36 sm:w-40 sm:h-40 text-rose-600/[0.12] group-hover:text-rose-600/[0.19] group-hover:scale-105 group-hover:rotate-3 transition-all duration-300 pointer-events-none"
+               viewBox="0 0 160 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <!-- Championship Trophy -->
+            <path d="M50 32H106V66C106 81.46 93.46 94 78 94C62.54 94 50 81.46 50 66V32Z" fill="currentColor"/>
+            <path d="M50 42H34C29.58 42 26 45.58 26 50V56C26 67.05 34.95 76 46 76H52" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+            <path d="M106 42H122C126.42 42 130 45.58 130 50V56C130 67.05 121.05 76 110 76H104" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+            <path d="M78 94V118M56 118H100M48 130H108" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+            <!-- Stopwatch Overlay (Bottom Right) -->
+            <circle cx="122" cy="116" r="22" fill="#fff1f2" stroke="currentColor" stroke-width="6"/>
+            <path d="M122 88V94M116 88H128M122 106V116L129 121" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+
+          <!-- Foreground Content -->
+          <div class="relative z-10 flex items-start justify-between gap-4">
+            <div class="w-12 h-12 rounded-xl bg-rose-600 text-white shadow-sm shadow-rose-600/25 flex items-center justify-center shrink-0">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 18.75h-9m9 0a3 3 0 013 3h-15a3 3 0 013-3m9 0v-3.375c0-.621-.503-1.125-1.125-1.125h-.871M7.5 18.75v-3.375c0-.621.504-1.125 1.125-1.125h.872m5.007 0H9.497m5.007 0a7.454 7.454 0 01-.982-3.172M9.497 14.25a7.454 7.454 0 00.981-3.172M5.25 4.236c-.982.143-1.954.317-2.916.52A6.003 6.003 0 007.73 9.728M5.25 4.236V4.5c0 2.108.966 3.99 2.48 5.228M5.25 4.236V2.721C7.456 2.41 9.71 2.25 12 2.25c2.291 0 4.545.16 6.75.47v1.516M7.73 9.728a6.726 6.726 0 002.748 1.35m8.272-6.842V4.5c0 2.108-.966 3.99-2.48 5.228m2.48-5.492a46.32 46.32 0 012.916.52 6.003 6.003 0 01-5.395 4.972m0 0a6.726 6.726 0 01-2.749 1.35m0 0a6.772 6.772 0 01-3.044 0" />
+              </svg>
+            </div>
+            <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/80 border border-rose-200/70 text-rose-600 group-hover:bg-rose-600 group-hover:text-white group-hover:translate-x-0.5 transition-all duration-200" aria-hidden="true">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+            </span>
+          </div>
+
+          <div class="relative z-10 mt-5 pr-16">
+            <h2 class="text-lg font-bold text-slate-900 group-hover:text-rose-700 transition-colors">
+              Sport Day Live
+            </h2>
+            <p class="text-xs font-medium text-rose-700/80 mt-0.5">
+              ตารางการแข่งขันและผลคะแนนสีสด
+            </p>
+            <p class="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
+              View house scores, schedules, and live results
+            </p>
+          </div>
+        </a>
+
+      </section>
+
+      <!-- 3. Understated Staff Quick-Links Bar -->
+      <footer class="mt-10 sm:mt-12 pt-6 border-t border-slate-200/80 text-center space-y-3">
+        <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs font-medium text-slate-500">
+          <span class="text-slate-400 uppercase tracking-wider text-[11px] font-semibold">Staff Display &amp; Admin:</span>
+          <a href="./pickup/school.html"
+             data-module-name="TV Pickup Display (school.html)"
+             class="launcher-link px-3 py-1.5 rounded-lg bg-white border border-slate-200/90 text-slate-600 hover:text-blue-600 hover:border-blue-200 hover:bg-blue-50/40 transition-all inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
+            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+            </svg>
+            <span>TV Pickup Display (school.html)</span>
+          </a>
+          <a href="./sport-day/admin.html"
+             data-module-name="Sport Day Scoreboard Admin"
+             class="launcher-link px-3 py-1.5 rounded-lg bg-white border border-slate-200/90 text-slate-600 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50/40 transition-all inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
+            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            <span>Sport Day Scoreboard Admin</span>
+          </a>
+        </div>
+
+        <p class="text-xs text-slate-400">
+          IPS Smart Portal &bull; Modular Campus Services
+        </p>
+      </footer>
+
+    </div>
+  </main>
+
+  <!-- Sleek Bottom Toast Notification (Preview Only) -->
+  <div id="previewToast"
+       role="status"
+       aria-live="polite"
+       class="fixed bottom-6 left-1/2 -translate-x-1/2 translate-y-4 opacity-0 pointer-events-none transition-all duration-200 z-50 w-[calc(100%-2rem)] max-w-md">
+    <div class="bg-slate-900 text-white text-xs sm:text-sm font-medium px-4 py-3 rounded-xl shadow-lg shadow-slate-900/20 flex items-center justify-between gap-3 border border-slate-800">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+        <span id="toastMessage" class="truncate">Opening module...</span>
+      </div>
+      <span class="text-[11px] text-slate-400 shrink-0 font-normal">Preview</span>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * PREVIEW MODE HANDLER
+     * Remove this <script> block when deploying to GitHub Pages so
+     * that all <a href="..."> links navigate directly to each module's page.
+     */
+    (function () {
+      const toastEl = document.getElementById('previewToast');
+      const toastMsgEl = document.getElementById('toastMessage');
+      let toastTimer = null;
+
+      function showPreviewToast(href, moduleName) {
+        if (!toastEl || !toastMsgEl) return;
+
+        toastMsgEl.textContent = `Opening ${href} — ${moduleName}`;
+        toastEl.classList.remove('opacity-0', 'translate-y-4');
+        toastEl.classList.add('opacity-100', 'translate-y-0');
+
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.add('opacity-0', 'translate-y-4');
+          toastEl.classList.remove('opacity-100', 'translate-y-0');
+        }, 2800);
+      }
+
+      document.querySelectorAll('.launcher-link').forEach((link) => {
+        link.addEventListener('click', (event) => {
+          event.preventDefault();
+          const href = link.getAttribute('href');
+          const name = link.getAttribute('data-module-name') || 'Module';
+          showPreviewToast(href, name);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
